@@ -1,96 +1,58 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
-import { createSource, updateSourceStatus } from '@/lib/db/sources';
-import { calculateInputHash, normalizeText, extractMetadata, isEducationalContent } from '@/lib/ingestion/helpers';
-import { extractSectionsFromPlainText, flattenSections, normalizeStructuredText } from '@/lib/ingestion/structured-text';
 import { z } from 'zod';
-import { saveLocalTranscript } from '@/lib/local-db';
-import { chunkSections, saveSourceChunks } from '@/lib/source-chunks';
+import { extractSectionsFromPlainText, flattenSections, normalizeStructuredText } from '@/lib/ingestion/structured-text';
+import { chunkSections } from '@/lib/source-chunks';
+import { ingestPreparedSource } from '@/lib/ingestion/pipeline';
+import { IngestError, ingestErrorResponse } from '@/lib/ingestion/errors';
+
+export const maxDuration = 120;
+
+const MAX_TEXT_CHARS = 2_000_000;
 
 const RequestSchema = z.object({
-  title: z.string().min(1),
-  text: z.string().min(50),
-  workspaceId: z.string(),
+  title: z.string().trim().min(1).max(300),
+  text: z.string().min(50).max(MAX_TEXT_CHARS),
+  workspaceId: z.string().uuid(),
 });
 
 /**
  * POST /api/ingest/text
- * Accept direct text input as a source
+ * Accept pasted text (notes, a transcript, an article body) as a source.
  */
 export async function POST(req: NextRequest) {
   try {
     const { userId } = await auth();
-    if (!userId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+    const parsed = RequestSchema.safeParse(await req.json().catch(() => null));
+    if (!parsed.success) {
+      throw new IngestError('INVALID_INPUT', 'Provide a title and at least 50 characters of text.');
     }
+    const { title, text, workspaceId } = parsed.data;
 
-    const body = await req.json();
-    const { title, text, workspaceId } = RequestSchema.parse(body);
+    const structured = normalizeStructuredText(text);
+    const sections = extractSectionsFromPlainText(structured, title);
+    const document = flattenSections(sections);
 
-    const structuredText = normalizeStructuredText(text);
-    const normalizedText = normalizeText(structuredText);
-
-    if (normalizedText.length < 50) {
-      return NextResponse.json(
-        { error: 'Text must be at least 50 characters' },
-        { status: 400 }
-      );
-    }
-
-    if (!isEducationalContent(normalizedText)) {
-      return NextResponse.json(
-        {
-          error: 'Content does not appear to be educational',
-          hint: 'Please provide educational content (notes, explanations, assignments, etc.)',
-        },
-        { status: 400 }
-      );
-    }
-
-    const inputHash = calculateInputHash(normalizedText);
-    const sections = extractSectionsFromPlainText(structuredText, title);
-    const transcript = flattenSections(sections);
-    const metadata = {
-      ...extractMetadata(normalizedText, 'text'),
-      sourceType: 'manual',
-      sectionCount: sections.length,
-    };
-
-    const source = await createSource({
-      workspaceId,
-      userId,
+    const result = await ingestPreparedSource(userId, workspaceId, {
       sourceType: 'text',
       title,
-      inputHash,
-      metadata,
+      document,
+      buildChunks: sourceId => chunkSections(sourceId, sections, { documentTitle: title }),
+      metadata: { sourceType: 'text', sectionCount: sections.length, extractor: 'manual' },
     });
-
-    await saveLocalTranscript(source.$id, transcript);
-    await saveSourceChunks(source.$id, chunkSections(source.$id, sections, { documentTitle: title }));
-
-    await updateSourceStatus(source.$id, 'ready', `data/transcripts/${source.$id}.txt`);
 
     return NextResponse.json({
-      sourceId: source.$id,
-      title,
-      wordCount: metadata.wordCount,
-      textLength: transcript.length,
+      sourceId: result.source.$id,
+      title: result.source.title,
       sectionCount: sections.length,
-      message: 'Text content added to workspace',
+      chunkCount: result.chunkCount,
+      deduplicated: result.deduplicated,
+      message: result.deduplicated ? 'This text is already in the workspace.' : 'Text content added to workspace',
     });
   } catch (error) {
-    console.error('Text ingest error:', error);
-
-    if (error instanceof z.ZodError) {
-      return NextResponse.json(
-        { error: 'Invalid request', details: error.errors },
-        { status: 400 }
-      );
-    }
-
-    return NextResponse.json(
-      { error: 'Failed to ingest text content' },
-      { status: 500 }
-    );
+    const { body, status } = ingestErrorResponse(error);
+    return NextResponse.json(body, { status });
   }
 }

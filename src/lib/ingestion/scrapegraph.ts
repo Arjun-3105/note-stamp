@@ -1,6 +1,6 @@
 import { normalizeStructuredText } from '@/lib/ingestion/structured-text';
 
-const SCRAPEGRAPH_API = 'https://v2-api.scrapegraphai.com/api/scrape';
+const SCRAPEGRAPH_API = process.env.SCRAPEGRAPH_API_URL || 'https://v2-api.scrapegraphai.com/api/scrape';
 const MIN_READABILITY_WORDS = 150;
 
 export interface ScrapeGraphResult {

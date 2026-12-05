@@ -57,6 +57,8 @@ function serializeChunk(chunk: SourceChunk) {
     pageEnd: chunk.pageEnd,
     sectionTitle: chunk.sectionTitle,
     headingPath: chunk.headingPath,
+    startSeconds: chunk.startSeconds,
+    endSeconds: chunk.endSeconds,
   };
 }
 
@@ -101,9 +103,8 @@ export async function GET(
     let source;
     try {
       source = await verifySourceAccess(sourceId, userId);
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'Access denied';
-      return NextResponse.json({ error: errorMessage }, { status: 403 });
+    } catch {
+      return NextResponse.json({ error: 'Source not found' }, { status: 404 });
     }
 
     const requestedPage = parsePageNumber(req.nextUrl.searchParams.get('page'));
@@ -150,6 +151,7 @@ export async function GET(
       sourceId,
       title: source.title,
       sourceType: source.sourceType,
+      status: source.status,
       textPreview: text ? text.slice(0, 20000) : '',
       totalChunks: chunks.length,
       chunks: chunks.slice(chunkOffset, chunkOffset + chunkLimit).map(serializeChunk),

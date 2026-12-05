@@ -1,103 +1,76 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
-import { createSource, updateSourceStatus } from '@/lib/db/sources';
-import { calculateInputHash, normalizeText, extractMetadata, isEducationalContent } from '@/lib/ingestion/helpers';
-import { extractUrlContent } from '@/lib/ingestion/url-extract';
 import { z } from 'zod';
-import { saveLocalTranscript } from '@/lib/local-db';
-import { chunkSections, saveSourceChunks } from '@/lib/source-chunks';
+import { extractArticle } from '@/lib/ingestion/article';
+import { chunkSections, chunkPages } from '@/lib/source-chunks';
+import { ingestPreparedSource } from '@/lib/ingestion/pipeline';
+import { IngestError, ingestErrorResponse } from '@/lib/ingestion/errors';
+
+export const maxDuration = 120;
 
 const RequestSchema = z.object({
-  url: z.string(),
-  workspaceId: z.string(),
+  url: z.string().trim().min(1).max(2048),
+  workspaceId: z.string().uuid(),
 });
 
 /**
  * POST /api/ingest/url
- * Extract article content from URL (Readability first, ScrapeGraphAI fallback when needed)
+ * Import a web article, a PDF link, or a raw text/markdown file.
  */
 export async function POST(req: NextRequest) {
   try {
     const { userId } = await auth();
-    if (!userId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
+    const parsed = RequestSchema.safeParse(await req.json().catch(() => null));
+    if (!parsed.success) {
+      throw new IngestError('INVALID_INPUT', 'Provide a web address and choose a workspace.');
     }
+    const { url, workspaceId } = parsed.data;
 
-    const body = await req.json();
-    const { url, workspaceId } = RequestSchema.parse(body);
+    const article = await extractArticle(url);
+    const displayUrl = article.metadata.canonicalUrl ?? article.finalUrl;
+    const sections = article.sections;
+    const pages = article.pages;
 
-    let extracted;
-    try {
-      extracted = await extractUrlContent(url);
-    } catch (error) {
-      return NextResponse.json(
-        { error: error instanceof Error ? error.message : 'Failed to fetch URL content' },
-        { status: 400 }
-      );
-    }
-
-    const normalizedText = normalizeText(extracted.transcript);
-
-    if (!isEducationalContent(normalizedText)) {
-      return NextResponse.json(
-        {
-          error: 'URL content does not appear to be educational',
-          hint: 'Please share URLs to educational articles, tutorials, or documentation',
-        },
-        { status: 400 }
-      );
-    }
-
-    const inputHash = calculateInputHash(normalizedText);
-    const metadata = {
-      ...extractMetadata(normalizedText, 'url'),
-      sourceUrl: extracted.fetchedUrl,
-      domain: new URL(extracted.fetchedUrl).hostname,
-      extractor: extracted.extractor,
-      sectionCount: extracted.sections.length,
-    };
-
-    const source = await createSource({
-      workspaceId,
-      userId,
+    const result = await ingestPreparedSource(userId, workspaceId, {
       sourceType: 'url',
-      title: extracted.title,
-      url: extracted.fetchedUrl,
-      inputHash,
-      metadata,
+      title: article.title,
+      url: displayUrl,
+      document: article.document,
+      pages,
+      buildChunks: sourceId =>
+        pages?.length
+          ? chunkPages(sourceId, pages)
+          : chunkSections(sourceId, sections ?? [], { documentTitle: article.title }),
+      metadata: {
+        sourceUrl: article.finalUrl,
+        canonicalUrl: article.metadata.canonicalUrl ?? null,
+        domain: new URL(article.finalUrl).hostname,
+        extractor: article.extractor,
+        siteName: article.metadata.siteName ?? null,
+        author: article.metadata.byline ?? null,
+        publishedAt: article.metadata.publishedAt ?? null,
+        description: article.metadata.description?.slice(0, 500) ?? null,
+        image: article.metadata.image ?? null,
+        language: article.metadata.language ?? 'en',
+        sectionCount: sections?.length ?? 0,
+        pages: pages?.length ?? undefined,
+      },
     });
-
-    await saveLocalTranscript(source.$id, extracted.transcript);
-    await saveSourceChunks(
-      source.$id,
-      chunkSections(source.$id, extracted.sections, { documentTitle: extracted.title })
-    );
-
-    await updateSourceStatus(source.$id, 'ready', `data/transcripts/${source.$id}.txt`);
 
     return NextResponse.json({
-      sourceId: source.$id,
-      title: extracted.title,
-      url: extracted.fetchedUrl,
-      wordCount: metadata.wordCount,
-      textLength: extracted.transcript.length,
-      extractor: extracted.extractor,
-      sectionCount: extracted.sections.length,
-      message: 'URL content imported successfully',
+      sourceId: result.source.$id,
+      title: result.source.title,
+      url: displayUrl,
+      chunkCount: result.chunkCount,
+      sectionCount: sections?.length ?? 0,
+      extractor: article.extractor,
+      deduplicated: result.deduplicated,
+      message: result.deduplicated ? 'This page is already in the workspace.' : 'URL content imported successfully',
     });
   } catch (error) {
-    console.error('URL ingest error:', error);
-
-    if (error instanceof z.ZodError) {
-      return NextResponse.json(
-        { error: 'Invalid request', details: error.errors },
-        { status: 400 }
-      );
-    }
-
-    return NextResponse.json(
-      { error: 'Failed to ingest URL content' },
-      { status: 500 }
-    );
+    const { body, status } = ingestErrorResponse(error);
+    return NextResponse.json(body, { status });
   }
 }

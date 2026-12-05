@@ -6,6 +6,13 @@ import { motion, AnimatePresence } from "framer-motion";
 
 type IngestType = "youtube" | "pdf" | "url" | "text";
 
+/** Error carrying the server's machine-readable `code`. */
+class ImportError extends Error {
+  constructor(message: string, readonly code?: string) {
+    super(message);
+  }
+}
+
 const SOURCE_TYPES: { id: IngestType; label: string; icon: React.ReactNode; desc: string; color: string }[] = [
   { 
     id: "youtube", 
@@ -44,6 +51,12 @@ export default function ImportPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  // Workspace auto-created by a previous attempt, reused on retry so a failed
+  // import does not leave a trail of empty workspaces.
+  const [autoWorkspaceId, setAutoWorkspaceId] = useState<string | null>(null);
+  const [youtubeTranscript, setYoutubeTranscript] = useState("");
+  const [showTranscriptBox, setShowTranscriptBox] = useState(false);
 
   const [youtubeUrl, setYoutubeUrl]   = useState("");
   const [pdfFile, setPdfFile]         = useState<File | null>(null);
@@ -57,7 +70,11 @@ export default function ImportPage() {
       response = await fetch("/api/ingest/youtube", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ videoUrl: youtubeUrl, workspaceId: targetWorkspaceId }),
+        body: JSON.stringify({
+          videoUrl: youtubeUrl,
+          workspaceId: targetWorkspaceId,
+          ...(youtubeTranscript.trim() ? { transcript: youtubeTranscript } : {}),
+        }),
       });
     } else if (ingestType === "pdf") {
       const fd = new FormData();
@@ -78,11 +95,24 @@ export default function ImportPage() {
       });
     }
 
-    const data = await response.json();
+    const data = await response.json().catch(() => ({}));
     if (!response.ok) {
-      throw new Error(data.error || 'Import failed');
+      if (data.code === "NO_TRANSCRIPT" && ingestType === "youtube") setShowTranscriptBox(true);
+      throw new ImportError(data.error || `Import failed (${response.status})`, data.code);
     }
     return data;
+  };
+
+  const onImported = (data: { sourceId?: string; message?: string; deduplicated?: boolean }, targetWorkspaceId: string) => {
+    setSuccessMessage(
+      data.deduplicated
+        ? `${data.message || "This content is already in the workspace."} Opening it…`
+        : "Import complete! Redirecting to your workspace…"
+    );
+    setSuccess(true);
+    setTimeout(() => {
+      router.push(data.sourceId ? `/learn/${targetWorkspaceId}/${data.sourceId}` : `/workspace/${targetWorkspaceId}`);
+    }, 800);
   };
 
   const submitToExistingWorkspace = async (e: React.FormEvent) => {
@@ -91,11 +121,8 @@ export default function ImportPage() {
     
     setLoading(true); setError(null);
     try {
-      const data = await executeImport(workspaceId);
-      setSuccess(true);
-      setTimeout(() => {
-        router.push(data.sourceId ? `/learn/${workspaceId}/${data.sourceId}` : `/workspace/${workspaceId}`);
-      }, 800);
+      const data = await executeImport(workspaceId.trim());
+      onImported(data, workspaceId.trim());
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unknown error");
     } finally {
@@ -119,24 +146,23 @@ export default function ImportPage() {
       if (ingestType === 'url') wsTitle = "Web Article Import";
       if (ingestType === 'text') wsTitle = textTitle;
 
-      const wsRes = await fetch("/api/workspaces/create", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: wsTitle, description: "Auto-generated workspace from import" }),
-      });
-      const wsData = await wsRes.json();
-      if (!wsRes.ok) throw new Error(wsData.error || "Failed to create workspace");
-      
-      const newWorkspaceId = wsData.$id;
-      setWorkspaceId(newWorkspaceId);
+      let newWorkspaceId = autoWorkspaceId;
+      if (!newWorkspaceId) {
+        const wsRes = await fetch("/api/workspaces/create", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ title: wsTitle, description: "Auto-generated workspace from import" }),
+        });
+        const wsData = await wsRes.json();
+        if (!wsRes.ok) throw new Error(wsData.error || "Failed to create workspace");
+        newWorkspaceId = wsData.$id as string;
+        setAutoWorkspaceId(newWorkspaceId);
+        setWorkspaceId(newWorkspaceId);
+      }
 
       // 2. Import into the new workspace
       const data = await executeImport(newWorkspaceId);
-      
-      setSuccess(true);
-      setTimeout(() => {
-        router.push(data.sourceId ? `/learn/${newWorkspaceId}/${data.sourceId}` : `/workspace/${newWorkspaceId}`);
-      }, 800);
+      onImported(data, newWorkspaceId);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unknown error");
     } finally {
@@ -176,7 +202,7 @@ export default function ImportPage() {
                 style={{ background: '#10b98115', border: '1px solid #10b98130' }}
               >
                 <span className="w-8 h-8 rounded-full bg-[#10b981] text-white flex items-center justify-center text-md font-bold">✓</span>
-                <span className="font-bold text-[15px]" style={{ color: '#047857' }}>Import started! Redirecting to your workspace…</span>
+                <span className="font-bold text-[15px]" style={{ color: '#047857' }}>{successMessage || "Import complete! Redirecting to your workspace…"}</span>
               </motion.div>
             )}
             {error && (
@@ -205,7 +231,7 @@ export default function ImportPage() {
               return (
                 <button
                   key={st.id}
-                  onClick={() => { setIngestType(st.id); setError(null); }}
+                  onClick={() => { setIngestType(st.id); setError(null); setShowTranscriptBox(false); }}
                   className="group relative flex items-center gap-4 p-4 rounded-[20px] transition-all outline-none text-left w-full"
                   style={{
                     background: active ? '#fff' : 'transparent',
@@ -284,7 +310,37 @@ export default function ImportPage() {
                           className="w-full bg-[#f8f8fc] border border-[#e5e7eb] rounded-xl px-5 py-4 text-[15px] font-semibold outline-none focus:bg-white transition-all placeholder:font-medium shadow-inner"
                           style={{ color: '#1a1a2e' }}
                         />
-                        <p className="text-[12px] font-medium mt-2" style={{ color: '#9ca3af' }}>Works best with videos that have closed captions available.</p>
+                        <p className="text-[12px] font-medium mt-2" style={{ color: '#9ca3af' }}>
+                          We use the video&apos;s captions (with chapters and timestamps). No captions? Paste the transcript below.
+                        </p>
+                        {!showTranscriptBox && (
+                          <button
+                            type="button"
+                            onClick={() => setShowTranscriptBox(true)}
+                            className="text-[12px] font-bold mt-2 underline underline-offset-2"
+                            style={{ color: '#6c63ff' }}
+                          >
+                            Paste a transcript instead
+                          </button>
+                        )}
+                        {showTranscriptBox && (
+                          <div className="mt-5">
+                            <label className="block text-[14px] font-bold mb-2" style={{ color: '#1a1a2e' }}>
+                              Paste transcript <span className="font-medium" style={{ color: '#9ca3af' }}>(optional)</span>
+                            </label>
+                            <p className="text-[12px] font-medium mb-3" style={{ color: '#6b7280' }}>
+                              On YouTube, open the video&apos;s description, click &quot;Show transcript&quot;, then select all of it and copy. Timestamps are kept, so answers can link to the exact moment.
+                            </p>
+                            <textarea
+                              placeholder={"0:00\nWelcome to the course…\n0:12\nToday we will cover…"}
+                              value={youtubeTranscript}
+                              onChange={e => setYoutubeTranscript(e.target.value)}
+                              rows={8}
+                              className="w-full bg-[#f8f8fc] border border-[#e5e7eb] rounded-xl px-5 py-4 text-[14px] font-medium outline-none focus:bg-white transition-all placeholder:font-medium resize-y shadow-inner"
+                              style={{ color: '#1a1a2e' }}
+                            />
+                          </div>
+                        )}
                       </div>
                     )}
 
@@ -306,7 +362,7 @@ export default function ImportPage() {
                           <p className="text-[16px] font-bold" style={{ color: pdfFile ? '#3b82f6' : '#1a1a2e' }}>
                             {pdfFile ? pdfFile.name : "Click to select or drag and drop"}
                           </p>
-                          <p className="text-[13px] font-medium mt-2" style={{ color: '#9ca3af' }}>PDFs up to 50MB</p>
+                          <p className="text-[13px] font-medium mt-2" style={{ color: '#9ca3af' }}>PDFs with selectable text, up to 25 MB</p>
                         </div>
                       </div>
                     )}
@@ -324,6 +380,9 @@ export default function ImportPage() {
                           className="w-full bg-[#f8f8fc] border border-[#e5e7eb] rounded-xl px-5 py-4 text-[15px] font-semibold outline-none focus:bg-white transition-all placeholder:font-medium shadow-inner"
                           style={{ color: '#1a1a2e' }}
                         />
+                        <p className="text-[12px] font-medium mt-2" style={{ color: '#9ca3af' }}>
+                          Articles, docs pages, blog posts, PDF links, arXiv papers and GitHub markdown files.
+                        </p>
                       </div>
                     )}
 
