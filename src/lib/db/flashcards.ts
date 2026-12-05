@@ -2,14 +2,25 @@ import { supabaseServer, TABLES, mapDoc } from '@/lib/supabase-server';
 
 export interface Flashcard {
   id?: string;
+  /** 'cloze' cards keep {{c1::...}} markup in `front`; `back` is extra context. */
+  type?: 'basic' | 'cloze';
   front?: string;
   back?: string;
   title?: string;
+  concept?: string;
   explanation?: string;
   example?: string;
   checkpoint?: string;
+  /** Legacy alias of startSeconds. */
   timestamp?: number;
   confidenceScore?: number;
+  verified?: boolean;
+  chunkIndex?: number;
+  chunkLabel?: string;
+  pageStart?: number;
+  pageEnd?: number;
+  startSeconds?: number;
+  reviewCardId?: string;
 }
 
 export interface FlashcardSet {
@@ -63,12 +74,14 @@ export async function getFlashcardSet(setId: string): Promise<FlashcardSet | nul
   }
 }
 
-export async function getFlashcardSetBySource(sourceId: string): Promise<FlashcardSet | null> {
+export async function getFlashcardSetBySource(sourceId: string, userId?: string): Promise<FlashcardSet | null> {
   try {
-    const { data, error } = await supabaseServer
+    let query = supabaseServer
       .from(TABLES.FLASHCARD_SETS)
       .select('*')
-      .eq('sourceId', sourceId)
+      .eq('sourceId', sourceId);
+    if (userId) query = query.eq('userId', userId);
+    const { data, error } = await query
       .order('generatedAt', { ascending: false })
       .limit(1)
       .maybeSingle();

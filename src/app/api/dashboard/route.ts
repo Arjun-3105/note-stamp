@@ -1,40 +1,91 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
 import { listWorkspacesByUser } from '@/lib/db/workspaces';
-import { listSourcesByWorkspace } from '@/lib/db/sources';
 import { listBadgesByUser } from '@/lib/db/badges';
-import { listNotesBySource } from '@/lib/db/notes';
+import { supabaseServer, TABLES } from '@/lib/supabase-server';
+import { getStats } from '@/lib/srs/service';
+import { tzOffset } from '@/lib/srs/access';
 import { listQuizAttemptsByUser } from '@/lib/db/quizzes';
 import { getMonthlyTokenUsage } from '@/lib/db/usage';
 import { getUser } from '@/lib/db/users';
 import { listProgressByUser } from '@/lib/progress';
 
+interface DashSource {
+  $id: string;
+  title: string;
+  sourceType: string;
+  status: string;
+  createdAt: string;
+  workspaceId: string;
+  workspaceTitle: string;
+}
+
+/** Local calendar day key (YYYY-MM-DD) for a timestamp, given a getTimezoneOffset() value. */
+function dayKey(iso: string | Date, tzOffsetMinutes: number): string {
+  const t = (typeof iso === 'string' ? new Date(iso) : iso).getTime() - tzOffsetMinutes * 60_000;
+  return new Date(t).toISOString().slice(0, 10);
+}
+
+/** Current and best run of consecutive active days. Today not yet active does not break the current run. */
+function computeStreak(activeDays: Set<string>, todayKey: string): { current: number; best: number } {
+  const prev = (key: string) => {
+    const d = new Date(`${key}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() - 1);
+    return d.toISOString().slice(0, 10);
+  };
+  let current = 0;
+  let cursor = activeDays.has(todayKey) ? todayKey : prev(todayKey);
+  while (activeDays.has(cursor)) { current++; cursor = prev(cursor); }
+
+  let best = 0;
+  for (const day of activeDays) {
+    if (activeDays.has(prev(day))) continue; // only count from the start of each run
+    let len = 0;
+    let k = day;
+    while (activeDays.has(k)) {
+      len++;
+      const d = new Date(`${k}T00:00:00Z`);
+      d.setUTCDate(d.getUTCDate() + 1);
+      k = d.toISOString().slice(0, 10);
+    }
+    best = Math.max(best, len);
+  }
+  return { current, best: Math.max(best, current) };
+}
+
 /**
- * GET /api/dashboard
+ * GET /api/dashboard?tz=<Date#getTimezoneOffset()>
  * Aggregated data for the home dashboard — workspaces, sources, notes,
- * quiz attempts, badges, streak, and usage — all in one round-trip.
+ * quiz attempts, badges, streak, spaced-repetition review, and usage.
+ * A fixed number of queries regardless of how many workspaces or sources exist.
  */
-export async function GET(_req: NextRequest) {
+export async function GET(req: NextRequest) {
   try {
     const { userId } = await auth();
     if (!userId) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
+    const tz = tzOffset(req.nextUrl.searchParams);
+
     // ── Parallel top-level fetches ────────────────────────────────
-    const [user, workspacesRaw, badgesRaw, quizAttempts, usage] = await Promise.all([
+    const [user, workspacesRaw, badgesRaw, quizAttempts, usage, allProgress, reviewStats] = await Promise.all([
       getUser(userId),
       listWorkspacesByUser(userId),
       listBadgesByUser(userId),
       listQuizAttemptsByUser(userId),
       getMonthlyTokenUsage(userId),
+      listProgressByUser(userId),
+      getStats(userId, {}, { tzOffsetMinutes: tz, heatmapDays: 60 }).catch(err => {
+        console.error('[dashboard] review stats failed', err);
+        return null;
+      }),
     ]);
 
     // ── Active workspaces (exclude archived) ──────────────────────
     const workspaces = workspacesRaw.filter(w => w.status === 'active');
 
     // ── Progress aggregates per workspace (backend-backed chunk/page/topic tracking) ──
-    const allProgress = await listProgressByUser(userId);
     const progressByWs = new Map<string, {done:number,total:number}>();
     for(const p of allProgress){
       const ws = p.workspaceId;
@@ -47,84 +98,60 @@ export async function GET(_req: NextRequest) {
       progressByWs.set(ws, agg);
     }
 
-    // ── Pull sources for the 8 most recently-updated workspaces ──
-    // (avoids a fan-out for large accounts) — also fixes stale sourceCount
+    // ── Sources for the 8 most recently-updated workspaces: one query ──
     const recentWs = workspaces.slice(0, 8);
-    const sourcesPerWs = await Promise.all(
-      recentWs.map(ws => listSourcesByWorkspace(ws.$id))
-    );
+    const wsTitle = new Map(recentWs.map(w => [w.$id, w.title]));
+    let wsSources: DashSource[] = [];
+    if (recentWs.length > 0) {
+      const { data, error } = await supabaseServer
+        .from(TABLES.SOURCES)
+        .select('id, title, type, status, createdAt, workspaceId')
+        .eq('userId', userId)
+        .in('workspaceId', recentWs.map(w => w.$id))
+        .order('createdAt', { ascending: false })
+        .limit(2000);
+      if (error) console.error('[dashboard] sources query failed', error.message);
+      wsSources = (data ?? []).map(r => ({
+        $id: r.id as string,
+        title: r.title as string,
+        sourceType: r.type as string,
+        status: r.status as string,
+        createdAt: r.createdAt as string,
+        workspaceId: r.workspaceId as string,
+        workspaceTitle: wsTitle.get(r.workspaceId as string) ?? '',
+      }));
+    }
     const sourceCountMap = new Map<string, number>();
-    sourcesPerWs.forEach((srcs,i)=> sourceCountMap.set(recentWs[i].$id, srcs.length));
+    for (const s of wsSources) sourceCountMap.set(s.workspaceId, (sourceCountMap.get(s.workspaceId) ?? 0) + 1);
 
-    // Flatten sources and annotate with workspace info
-    const recentSources = sourcesPerWs
-      .flatMap((srcs, i) =>
-        srcs.map(s => ({ ...s, workspaceTitle: recentWs[i].title, workspaceId: recentWs[i].$id }))
-      )
-      .filter(s => s.status === 'ready')
-      .sort((a, b) => (b.createdAt > a.createdAt ? 1 : -1))
-      .slice(0, 5);
+    const recentSources = wsSources.filter(s => s.status === 'ready').slice(0, 5);
 
-    // ── Notes count (recent sources only) ─────────────────────────
+    // ── Notes count (recent sources only): one query ──────────────
     const notesCountMap: Record<string, number> = {};
     if (recentSources.length > 0) {
-      const notesCounts = await Promise.all(
-        recentSources.map(s => listNotesBySource(s.$id))
-      );
-      recentSources.forEach((s, i) => {
-        notesCountMap[s.$id] = notesCounts[i].length;
-      });
-    }
-
-    // ── Streak calculation ────────────────────────────────────────
-    // Build an ordered list of dates (UTC) on which the user took a quiz
-    const quizDates = quizAttempts
-      .map(q => q.takenAt.slice(0, 10)) // YYYY-MM-DD
-      .filter((v, i, a) => a.indexOf(v) === i) // dedupe
-      .sort()
-      .reverse(); // newest first
-
-    let currentStreak = 0;
-    let bestStreak = 0;
-    let runStreak = 0;
-    {
-      const today = new Date();
-      today.setUTCHours(0, 0, 0, 0);
-      let expect = new Date(today);
-
-      for (const d of quizDates) {
-        const dt = new Date(d);
-        dt.setUTCHours(0, 0, 0, 0);
-        if (dt.getTime() === expect.getTime()) {
-          runStreak++;
-          expect.setUTCDate(expect.getUTCDate() - 1);
-          if (currentStreak === 0 &&
-            (dt.getTime() === today.getTime() ||
-             dt.getTime() === today.getTime() - 86400000)) {
-            currentStreak = runStreak;
-          }
-        } else if (dt < expect) {
-          // gap — reset
-          if (bestStreak < runStreak) bestStreak = runStreak;
-          runStreak = 1;
-          expect = new Date(dt);
-          expect.setUTCDate(expect.getUTCDate() - 1);
-        }
+      const { data: noteRows } = await supabaseServer
+        .from(TABLES.NOTES)
+        .select('sourceId')
+        .in('sourceId', recentSources.map(s => s.$id))
+        .limit(5000);
+      for (const n of (noteRows ?? []) as Array<{ sourceId: string }>) {
+        notesCountMap[n.sourceId] = (notesCountMap[n.sourceId] ?? 0) + 1;
       }
-      if (bestStreak < runStreak) bestStreak = runStreak;
     }
 
-    // Last 7 days activity (for streak dots)
-    const last7: boolean[] = Array.from({ length: 7 }, (_, i) => {
-      const d = new Date();
-      d.setUTCDate(d.getUTCDate() - (6 - i));
-      const key = d.toISOString().slice(0, 10);
-      return quizDates.includes(key);
-    });
+    // ── Streak: any study day counts (a quiz attempt or a card review) ──
+    const todayKey = dayKey(new Date(), tz);
+    const activeDays = new Set<string>(quizAttempts.map(q => dayKey(q.takenAt, tz)));
+    for (const h of reviewStats?.heatmap ?? []) if (h.count > 0) activeDays.add(h.date);
+    const { current: currentStreak, best: bestStreak } = computeStreak(activeDays, todayKey);
+
+    // Last 7 days activity (for streak dots), oldest first
+    const last7: boolean[] = Array.from({ length: 7 }, (_, i) =>
+      activeDays.has(dayKey(new Date(Date.now() - (6 - i) * 86_400_000), tz))
+    );
 
     // ── Today's checkpoints (quiz score proxy) ────────────────────
-    const todayKey = new Date().toISOString().slice(0, 10);
-    const todayAttempts = quizAttempts.filter(q => q.takenAt.startsWith(todayKey));
+    const todayAttempts = quizAttempts.filter(q => dayKey(q.takenAt, tz) === todayKey);
     const todayCheckpoints = todayAttempts.filter(q => q.passed).length;
 
     // ── Recommended next: workspaces with lowest progress first ──
@@ -157,7 +184,7 @@ export async function GET(_req: NextRequest) {
         type: 'source' as const,
         title: s.title,
         sourceId: s.$id,
-        workspaceId: (s as any).workspaceId,
+        workspaceId: s.workspaceId,
         time: s.createdAt,
         sourceType: s.sourceType,
       })),
@@ -196,8 +223,8 @@ export async function GET(_req: NextRequest) {
         id: s.$id,
         title: s.title,
         sourceType: s.sourceType,
-        workspaceId: (s as any).workspaceId,
-        workspaceTitle: (s as any).workspaceTitle,
+        workspaceId: s.workspaceId,
+        workspaceTitle: s.workspaceTitle,
         notesCount: notesCountMap[s.$id] ?? 0,
         createdAt: s.createdAt,
       })),
@@ -215,6 +242,17 @@ export async function GET(_req: NextRequest) {
         best: bestStreak,
         last7,
       },
+      review: reviewStats
+        ? {
+            dueToday: reviewStats.dueToday,
+            dueNow: reviewStats.dueNow,
+            newCards: reviewStats.newAvailableToday,
+            reviewedToday: reviewStats.reviewedToday,
+            totalCards: reviewStats.total,
+            retention30d: reviewStats.retention30d,
+            streak: reviewStats.streak,
+          }
+        : { dueToday: 0, dueNow: 0, newCards: 0, reviewedToday: 0, totalCards: 0, retention30d: null, streak: 0 },
       todayCheckpoints,
       todayGoal: 5, // configurable in future
       recommended,

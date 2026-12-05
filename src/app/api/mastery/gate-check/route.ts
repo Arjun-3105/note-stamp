@@ -1,14 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
+import { z } from 'zod';
 import { checkGate, listMasteryForStudent, MASTERY_GATE_THRESHOLD } from '@/lib/db/mastery';
 import { getLocalRoadmap } from '@/lib/local-db';
+import { verifySourceAccess, verifyWorkspaceAccess } from '@/lib/auth/workspace';
 
 /**
  * GET /api/mastery/gate-check?conceptId=X&sourceId=Y
  *
- * Checks whether a student's prerequisite concepts for conceptId are all
- * at or above the mastery gate threshold (0.7 by default).
- * Prerequisite list is derived from the stored prerequisite DAG for the source.
+ * Checks whether the caller's prerequisite concepts for conceptId are all at
+ * or above the mastery gate threshold. Prerequisites come from the stored
+ * concept map of a source the caller owns; mastery is scoped to that
+ * source's workspace.
  */
 export async function GET(req: NextRequest) {
   try {
@@ -17,37 +20,40 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const conceptId = req.nextUrl.searchParams.get('conceptId');
+    const conceptId = req.nextUrl.searchParams.get('conceptId')?.slice(0, 200);
     const sourceId = req.nextUrl.searchParams.get('sourceId');
 
     if (!conceptId) {
       return NextResponse.json({ error: 'conceptId is required' }, { status: 400 });
     }
 
-    // Load prerequisite DAG from local roadmap cache (same storage used by concept-map)
     let prerequisiteIds: string[] = [];
+    let workspaceId: string | undefined;
     if (sourceId) {
+      let source;
+      try {
+        source = await verifySourceAccess(sourceId, userId);
+      } catch {
+        return NextResponse.json({ error: 'Source not found' }, { status: 404 });
+      }
+      workspaceId = source.workspaceId;
       const roadmap = await getLocalRoadmap(sourceId, false);
       if (roadmap?.edges && Array.isArray(roadmap.edges)) {
-        // Edges in the concept map represent "source is prerequisite of target"
-        // Find all nodes that point TO this conceptId
-        prerequisiteIds = roadmap.edges
-          .filter((e: { source: string; target: string }) => e.target === conceptId)
-          .map((e: { source: string; target: string }) => e.source);
+        // Edge source → target means "source is a prerequisite of target".
+        prerequisiteIds = (roadmap.edges as Array<{ source: string; target: string }>)
+          .filter(e => e.target === conceptId)
+          .map(e => e.source);
       }
     }
 
-    const gateOpen = await checkGate(userId, prerequisiteIds);
-
-    // Also return individual mastery scores for prerequisites
-    const masteryList = await listMasteryForStudent(userId);
+    const [gateOpen, masteryList] = await Promise.all([
+      checkGate(userId, prerequisiteIds, workspaceId),
+      listMasteryForStudent(userId, workspaceId),
+    ]);
+    const byConcept = new Map(masteryList.map(m => [m.conceptId, m]));
     const prereqMastery = prerequisiteIds.map(id => {
-      const m = masteryList.find(m => m.conceptId === id);
-      return {
-        conceptId: id,
-        masteryScore: m?.masteryScore ?? 0,
-        met: (m?.masteryScore ?? 0) >= MASTERY_GATE_THRESHOLD,
-      };
+      const score = byConcept.get(id)?.masteryScore ?? 0;
+      return { conceptId: id, masteryScore: score, met: score >= MASTERY_GATE_THRESHOLD };
     });
 
     return NextResponse.json({
@@ -63,7 +69,7 @@ export async function GET(req: NextRequest) {
 }
 
 /**
- * GET /api/mastery/gate-check (no conceptId) — returns full mastery map for the user
+ * POST /api/mastery/gate-check { workspaceId? } — the caller's full mastery map.
  */
 export async function POST(req: NextRequest) {
   try {
@@ -72,9 +78,21 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const { workspaceId } = await req.json();
-    const masteryList = await listMasteryForStudent(userId, workspaceId);
+    const body = await req.json().catch(() => ({})) as { workspaceId?: unknown };
+    let workspaceId: string | undefined;
+    if (body?.workspaceId !== undefined && body.workspaceId !== null) {
+      if (!z.string().uuid().safeParse(body.workspaceId).success) {
+        return NextResponse.json({ error: 'Workspace not found' }, { status: 404 });
+      }
+      try {
+        await verifyWorkspaceAccess(body.workspaceId as string, userId);
+      } catch {
+        return NextResponse.json({ error: 'Workspace not found' }, { status: 404 });
+      }
+      workspaceId = body.workspaceId as string;
+    }
 
+    const masteryList = await listMasteryForStudent(userId, workspaceId);
     return NextResponse.json({ mastery: masteryList });
   } catch (error) {
     console.error('[mastery/gate-check POST] error:', error);

@@ -31,34 +31,43 @@ export default function DashboardPage() {
   const [recentSources, setRecentSources] = useState<SourceSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [review, setReview] = useState<{ dueToday: number; streak: number } | null>(null);
 
   useEffect(() => {
     async function loadDashboard() {
       try {
+        const tz = encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+        fetch(`/api/dashboard?tz=${tz}`)
+          .then(r => (r.ok ? r.json() : null))
+          .then(d => d?.review && setReview({ dueToday: d.review.dueToday ?? 0, streak: d.review.streak ?? 0 }))
+          .catch(() => {});
+
         const wsRes = await fetch('/api/workspaces');
         if (wsRes.ok) {
           const wsData = await wsRes.json();
-          const list = wsData.workspaces || [];
+          const list: WorkspaceSummary[] = wsData.workspaces || [];
           setWorkspaces(list);
 
-          const sourceItems: SourceSummary[] = [];
-          for (const ws of list.slice(0, 5)) {
-            const sRes = await fetch(`/api/sources?workspaceId=${ws.$id}`);
-            if (sRes.ok) {
+          const perWorkspace = await Promise.all(
+            list.slice(0, 5).map(async ws => {
+              const sRes = await fetch(`/api/workspaces/${ws.$id}/sources`);
+              if (!sRes.ok) return [] as SourceSummary[];
               const sData = await sRes.json();
-              const sources = sData.sources || [];
-              for (const s of sources) {
-                sourceItems.push({
-                  $id: s.$id,
-                  title: s.title || 'Untitled Source',
-                  sourceType: s.type || s.sourceType || 'text',
-                  workspaceId: ws.$id,
-                  createdAt: s.createdAt || new Date().toISOString(),
-                });
-              }
-            }
-          }
-          setRecentSources(sourceItems.slice(0, 6));
+              return (sData.sources || []).map((s: Record<string, string>) => ({
+                $id: s.$id,
+                title: s.title || 'Untitled Source',
+                sourceType: s.type || s.sourceType || 'text',
+                workspaceId: ws.$id,
+                createdAt: s.createdAt || new Date().toISOString(),
+              })) as SourceSummary[];
+            })
+          );
+          setRecentSources(
+            perWorkspace
+              .flat()
+              .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+              .slice(0, 6)
+          );
         }
       } catch (err) {
         console.error('Failed to load dashboard:', err);
@@ -128,11 +137,13 @@ export default function DashboardPage() {
           </div>
 
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between">
-            <span className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">STUDY MODES</span>
+            <span className="text-[11px] font-extrabold text-slate-500 uppercase tracking-wider">DUE FOR REVIEW</span>
             <div className="my-2">
-              <span className="text-3xl font-black text-amber-500">6</span>
+              <span className="text-3xl font-black text-amber-500">{review ? review.dueToday : '—'}</span>
             </div>
-            <span className="text-xs font-medium text-slate-600">Flashcards, Quiz, Sandbox</span>
+            <Link href="/flashcards" className="text-xs font-bold text-indigo-600 hover:underline" style={{ textDecoration: 'none' }}>
+              {review && review.streak > 0 ? `${review.streak}-day streak · Review now →` : 'Review flashcards →'}
+            </Link>
           </div>
 
           <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between">
@@ -141,7 +152,7 @@ export default function DashboardPage() {
               <span className="text-3xl font-black text-purple-600">Proof</span>
             </div>
             <Link href="/passport" className="text-xs font-bold text-indigo-600 hover:underline" style={{ textDecoration: 'none' }}>
-              View NFT Badges →
+              View credentials →
             </Link>
           </div>
         </div>
