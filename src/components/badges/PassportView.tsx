@@ -13,6 +13,21 @@ export interface Badge {
   ipfsHash?: string;
   createdAt: string;
   mintedAt?: string;
+  score?: number;
+  mintStatus?: 'none' | 'pending' | 'submitted' | 'minted' | 'failed';
+  mintError?: string | null;
+  chainId?: number | null;
+  contractAddress?: string | null;
+  walletAddress?: string | null;
+  credentialHash?: string | null;
+  revokedAt?: string | null;
+  explorerUrl?: string | null;
+}
+
+/** Mint state, treating legacy rows that only carry a tokenId as minted. */
+export function badgeMintStatus(b: Badge): NonNullable<Badge['mintStatus']> {
+  if (b.mintStatus && b.mintStatus !== 'none') return b.mintStatus;
+  return b.tokenId ? 'minted' : 'none';
 }
 
 export interface PassportViewProps {
@@ -44,7 +59,7 @@ export function PassportView({ badges, userId, onMintClick, loading }: PassportV
                 key={badge.$id}
                 badge={badge}
                 onMintClick={() => onMintClick?.(badge)}
-                isMinted={!!badge.tokenId}
+                isMinted={badgeMintStatus(badge) === 'minted'}
               />
             ))}
           </div>
@@ -66,7 +81,7 @@ export function PassportView({ badges, userId, onMintClick, loading }: PassportV
                 key={badge.$id}
                 badge={badge}
                 onMintClick={() => onMintClick?.(badge)}
-                isMinted={!!badge.tokenId}
+                isMinted={badgeMintStatus(badge) === 'minted'}
                 size="lg"
               />
             ))}
@@ -89,7 +104,7 @@ export function PassportView({ badges, userId, onMintClick, loading }: PassportV
                 key={badge.$id}
                 badge={badge}
                 onMintClick={() => onMintClick?.(badge)}
-                isMinted={!!badge.tokenId}
+                isMinted={badgeMintStatus(badge) === 'minted'}
                 size="xl"
               />
             ))}
@@ -158,7 +173,7 @@ export function BadgeCard({
       <h3 className="font-bold text-gray-900 text-sm md:text-base">{badge.title}</h3>
       <p className="text-xs md:text-sm text-gray-600 mt-2">{badge.description}</p>
 
-      {size !== 'sm' && !isMinted && (
+      {size !== 'sm' && !isMinted && badge.type !== 'micro' && !badge.revokedAt && (
         <button
           onClick={onMintClick}
           className="mt-4 w-full rounded-lg bg-blue-600 px-3 py-2 text-xs md:text-sm text-white font-medium hover:bg-blue-700 transition-colors"

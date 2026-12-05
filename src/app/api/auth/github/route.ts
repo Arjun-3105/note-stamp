@@ -1,15 +1,7 @@
-import { NextResponse } from "next/server";
+import { NextRequest } from 'next/server';
+import { startGitHubOAuth } from '@/lib/github-oauth';
 
-export async function GET() {
-  const params = new URLSearchParams({
-    client_id: process.env.GITHUB_CLIENT_ID!,
-    scope: "read:user repo",
-    // Do NOT send redirect_uri — GitHub uses whatever URL is registered
-    // in the OAuth app settings, which avoids any mismatch error.
-  });
-
-  return NextResponse.redirect(
-    `https://github.com/login/oauth/authorize?${params.toString()}`
-  );
+/** GET /api/auth/github?returnTo=/learn/... starts the GitHub OAuth flow. */
+export async function GET(req: NextRequest) {
+  return startGitHubOAuth(req);
 }
-

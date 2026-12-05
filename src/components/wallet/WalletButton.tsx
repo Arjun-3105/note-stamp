@@ -1,7 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { useWallet } from "@/hooks/useWallet";
+import { useWallet, TARGET_CHAIN_ID } from "@/hooks/useWallet";
+
+const CHAIN_LABELS: Record<number, string> = { 1: "Ethereum", 11155111: "Sepolia", 137: "Polygon", 80002: "Amoy", 8453: "Base", 84532: "Base Sepolia" };
+const CHAIN_LABEL = CHAIN_LABELS[TARGET_CHAIN_ID] ?? `Chain ${TARGET_CHAIN_ID}`;
 import { WalletConnectModal } from "@/components/wallet/WalletConnectModal";
 
 function truncateAddr(addr: string) {
@@ -40,6 +43,9 @@ export function WalletButton({
     connectWallet,
     disconnectWallet,
     error,
+    isLinkedToConnected,
+    linking,
+    linkWallet,
   } = useWallet();
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -65,6 +71,18 @@ export function WalletButton({
           <span className="font-mono truncate" title={walletAddress}>
             {labelConnected || truncateAddr(walletAddress)}
           </span>
+          {isLinkedToConnected ? (
+            <span className="px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold" title="Ownership verified by signature">Verified</span>
+          ) : (
+            <button
+              onClick={() => { void linkWallet(); }}
+              disabled={linking}
+              className="ml-1 px-2 py-0.5 rounded-full bg-[#6c63ff] text-white hover:bg-[#5a52e6] transition text-[11px] font-bold disabled:opacity-50"
+              title="Sign a message (no gas) to prove you own this wallet"
+            >
+              {linking ? "Signing…" : "Verify"}
+            </button>
+          )}
           <button
             onClick={copy}
             className="ml-1 px-2 py-0.5 rounded-full bg-[#f3f4f6] text-[#6b7280] hover:bg-[#e5e7eb] transition text-[11px] font-bold"
@@ -133,19 +151,19 @@ export function WalletBadge({ className = "" }: { className?: string }) {
   return (
     <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 text-[11px] font-bold ${className}`}>
       <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-      {truncateAddr(walletAddress)} • Sepolia
+      {truncateAddr(walletAddress)} • {CHAIN_LABEL}
     </span>
   );
 }
 
 export function WalletInlineStatus() {
-  const { walletAddress, connecting } = useWallet();
+  const { walletAddress, connecting, isLinkedToConnected } = useWallet();
   if (connecting) return <span className="text-xs text-[#6b7280]">Connecting wallet…</span>;
   if (walletAddress && /^0x[a-fA-F0-9]{40}$/.test(walletAddress)) {
     return (
       <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600">
         <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-        {truncateAddr(walletAddress)} linked
+        {truncateAddr(walletAddress)} {isLinkedToConnected ? "verified" : "connected"}
       </span>
     );
   }

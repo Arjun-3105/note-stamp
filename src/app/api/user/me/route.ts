@@ -37,6 +37,7 @@ export async function GET(req: NextRequest) {
         email: user.email,
         plan: user.plan,
         wallet: user.wallet,
+        walletVerified: Boolean(user.wallet && user.walletVerifiedAt),
         stripeCustomerId: user.stripeCustomerId,
         createdAt: user.createdAt,
       },

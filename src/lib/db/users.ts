@@ -8,6 +8,7 @@ export interface User {
   stripeCustomerId?: string;
   stripeSubscriptionId?: string;
   wallet?: string;
+  walletVerifiedAt?: string | null;
   createdAt: string;
 }
 
@@ -76,6 +77,21 @@ export async function updateUserPlan(
   return updateUser(userId, { plan, stripeCustomerId, stripeSubscriptionId });
 }
 
-export async function updateUserWallet(userId: string, wallet: string): Promise<User> {
-  return updateUser(userId, { wallet });
+/** Save a wallet whose ownership was proven with a signature. */
+export async function setVerifiedWallet(userId: string, wallet: string | null): Promise<void> {
+  const { error } = await supabaseServer
+    .from(TABLES.USERS)
+    .update({ wallet, walletVerifiedAt: wallet ? new Date().toISOString() : null })
+    .eq('userId', userId);
+  if (error) throw new Error(`Failed to update wallet: ${error.message}`);
+}
+
+/** The user's wallet only if they proved they control it. */
+export async function getVerifiedWallet(userId: string): Promise<string | null> {
+  const { data } = await supabaseServer
+    .from(TABLES.USERS)
+    .select('wallet, walletVerifiedAt')
+    .eq('userId', userId)
+    .maybeSingle();
+  return data?.wallet && data.walletVerifiedAt ? data.wallet : null;
 }

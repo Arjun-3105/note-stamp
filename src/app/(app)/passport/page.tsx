@@ -1,9 +1,18 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAuth, useUser } from "@clerk/nextjs";
 import Link from "next/link";
 import { motion, AnimatePresence } from "framer-motion";
-import { Badge } from "@/components/badges/PassportView";
+import { Badge, badgeMintStatus } from "@/components/badges/PassportView";
+import { useWallet } from "@/hooks/useWallet";
+
+const CHAIN_NAMES: Record<number, string> = { 1: "Ethereum", 11155111: "Sepolia", 137: "Polygon", 80002: "Polygon Amoy", 8453: "Base", 84532: "Base Sepolia" };
+const EXPLORERS: Record<number, string> = { 1: "https://etherscan.io", 11155111: "https://sepolia.etherscan.io", 137: "https://polygonscan.com", 80002: "https://amoy.polygonscan.com", 8453: "https://basescan.org", 84532: "https://sepolia.basescan.org" };
+const networkName = (b: Badge) => (b.chainId ? CHAIN_NAMES[b.chainId] ?? `Chain ${b.chainId}` : "—");
+const contractUrl = (b: Badge) => (b.chainId && b.contractAddress && EXPLORERS[b.chainId] ? `${EXPLORERS[b.chainId]}/address/${b.contractAddress}` : null);
+const verifyPath = (b: Badge) => `/verify/${b.$id}`;
+const POLL_MS = 4000;
+const POLL_LIMIT_MS = 3 * 60_000;
 
 type Tab = "all"|"earned"|"ready"|"progress";
 
@@ -18,9 +27,34 @@ export default function PassportPage() {
   const [selected, setSelected] = useState<Badge|null>(null);
   const [progressSummary, setProgressSummary] = useState<{doneTopics:number;totalTopics:number;doneChunks:number;totalChunks:number;donePages:number;totalPages:number}|null>(null);
   const [recentActivity, setRecentActivity] = useState<{icon:string; text:string; time:string}[]>([]);
+  const [needsWallet, setNeedsWallet] = useState(false);
+  const { walletAddress, walletVerified, linkedWallet, linking, linkWallet } = useWallet();
+  const pollTimers = useRef<Record<string, number>>({});
+  useEffect(() => () => { Object.values(pollTimers.current).forEach(t => window.clearTimeout(t)); }, []);
+
+  const pollBadge = useCallback((badgeId: string, startedAt = Date.now()) => {
+    if (pollTimers.current[badgeId]) window.clearTimeout(pollTimers.current[badgeId]);
+    pollTimers.current[badgeId] = window.setTimeout(async () => {
+      delete pollTimers.current[badgeId];
+      let keepGoing = true;
+      try {
+        const r = await fetch(`/api/badges/${badgeId}/mint`, { cache: "no-store" });
+        if (r.ok) {
+          const d = await r.json();
+          setBadges(prev => prev.map(b => b.$id === badgeId ? { ...b, ...d, $id: b.$id, mintStatus: d.mintStatus, tokenId: d.tokenId ?? b.tokenId, txHash: d.txHash ?? b.txHash, explorerUrl: d.explorerUrl ?? b.explorerUrl } : b));
+          keepGoing = d.mintStatus === "submitted" || d.mintStatus === "pending";
+        }
+      } catch {}
+      if (keepGoing && Date.now() - startedAt < POLL_LIMIT_MS) pollBadge(badgeId, startedAt);
+    }, POLL_MS);
+  }, []);
 
   useEffect(()=>{ if(!userId) return;
-    fetch("/api/badges").then(r=>r.ok?r.json():Promise.reject("failed")).then(d=>setBadges(d.badges||[])).catch(e=>setError(String(e))).finally(()=>setLoading(false));
+    fetch("/api/badges").then(r=>r.ok?r.json():Promise.reject("Could not load your credentials")).then(d=>{
+      const list: Badge[] = d.badges||[];
+      setBadges(list);
+      list.filter(b => b.mintStatus === "submitted" || b.mintStatus === "pending").forEach(b => pollBadge(b.$id));
+    }).catch(e=>setError(String(e))).finally(()=>setLoading(false));
     fetch("/api/progress").then(r=>r.ok?r.json():null).then(d=>{
       if(!d?.progresses) return;
       let done=0,total=0, doneC=0,totalC=0, doneP=0,totalP=0;
@@ -37,10 +71,11 @@ export default function PassportPage() {
       });
       if(mapped.length) setRecentActivity(mapped);
     }).catch(()=>{});
-  },[userId]);
+  },[userId, pollBadge]);
 
-  const minted = useMemo(()=> badges.filter(b=> (b as any).tokenId || (b as any).txHash), [badges]);
-  const readyToMint = useMemo(()=> badges.filter(b=> !(b as any).tokenId && (b as any).score >= 0), [badges]);
+  const minted = useMemo(()=> badges.filter(b=> badgeMintStatus(b) === "minted" && !b.revokedAt), [badges]);
+  const isMintable = (b: Badge) => b.type !== "micro" && !b.revokedAt && (b.score ?? 0) >= 80 && ["none","failed"].includes(badgeMintStatus(b));
+  const readyToMint = useMemo(()=> badges.filter(isMintable), [badges]);
   const skillBadges = useMemo(()=> badges.filter(b=> b.type==="skill"), [badges]);
   const microBadges = useMemo(()=> badges.filter(b=> b.type==="micro"), [badges]);
 
@@ -56,20 +91,25 @@ export default function PassportPage() {
   },[minted, skillBadges, badges]);
 
   const filteredSkill = useMemo(()=>{
-    if(tab==="earned") return skillBadges.filter(b=> !!(b as any).tokenId);
-    if(tab==="ready") return skillBadges.filter(b=> !(b as any).tokenId);
-    if(tab==="progress") return skillBadges.filter(b=> ((b as any).score||0) < 80 && !(b as any).tokenId);
+    if(tab==="earned") return skillBadges.filter(b=> badgeMintStatus(b) === "minted");
+    if(tab==="ready") return skillBadges.filter(isMintable);
+    if(tab==="progress") return skillBadges.filter(b=> ["pending","submitted"].includes(badgeMintStatus(b)) || ((b.score ?? 0) < 80 && badgeMintStatus(b) !== "minted"));
     return skillBadges;
   },[tab, skillBadges]);
 
   const handleMint = async (badge: Badge)=>{
-    if((badge as any).tokenId) return;
-    setMintingId(badge.$id);
+    if(!isMintable(badge)) return;
+    if(!walletVerified || !linkedWallet){ setNeedsWallet(true); setError("Verify your wallet before minting (one signature, no gas)."); return; }
+    setMintingId(badge.$id); setError(null);
     try{
       const res = await fetch(`/api/badges/${badge.$id}/mint`, {method:"POST"});
-      if(!res.ok){ const d=await res.json(); throw new Error(d.error||"Failed");}
-      const refresh = await fetch("/api/badges");
-      if(refresh.ok) setBadges((await refresh.json()).badges||[]);
+      const d = await res.json().catch(()=>({}));
+      if(!res.ok){
+        if(d.code === "WALLET_NOT_VERIFIED") setNeedsWallet(true);
+        throw new Error(d.error||"Mint failed");
+      }
+      setBadges(prev => prev.map(b => b.$id === badge.$id ? { ...b, mintStatus: d.mintStatus, txHash: d.txHash ?? undefined, explorerUrl: d.explorerUrl, chainId: d.chainId, contractAddress: d.contractAddress, walletAddress: d.walletAddress, mintError: null } : b));
+      pollBadge(badge.$id);
     }catch(e){ setError(e instanceof Error? e.message:String(e)); } finally{ setMintingId(null); }
   };
 
@@ -112,7 +152,7 @@ export default function PassportPage() {
                 {[
                   {id:"all", label:`All (${skillBadges.length})`},
                   {id:"earned", label:`Earned (${minted.filter(b=>b.type==="skill").length})`},
-                  {id:"ready", label:`Ready to Mint (${skillBadges.filter(b=>!(b as any).tokenId).length})`},
+                  {id:"ready", label:`Ready to Mint (${skillBadges.filter(isMintable).length})`},
                   {id:"progress", label:`In Progress (${Math.max(0, skillBadges.length - minted.filter(b=>b.type==="skill").length)})`},
                 ].map(t=>(
                   <button key={t.id} onClick={()=>setTab(t.id as Tab)} style={{padding:"6px 12px", borderRadius:999, fontSize:12, fontWeight:700, background: tab===t.id ? "#6c63ff" : "transparent", color: tab===t.id ? "#fff":"#6b7280", border:"none", cursor:"pointer"}}>{t.label}</button>
@@ -127,13 +167,15 @@ export default function PassportPage() {
             ) : (
               <div style={{display:"grid", gridTemplateColumns:"repeat(3,1fr)", gap:12}}>
                 {filteredSkill.map(b=>{
-                  const isMinted = !!(b as any).tokenId;
-                  const isReady = !isMinted;
-                  const score = (b as any).score||0;
+                  const status = badgeMintStatus(b);
+                  const isMinted = status === "minted" && !b.revokedAt;
+                  const isPending = status === "pending" || status === "submitted";
+                  const isReady = isMintable(b);
+                  const score = b.score ?? 0;
                   return (
                     <div key={b.$id} style={{background:"#fff", border:"1px solid #eeeef6", borderRadius:16, padding:16, display:"flex", flexDirection:"column", gap:10, position:"relative"}}>
                       <span style={{position:"absolute", top:10, right:10, fontSize:10, fontWeight:800, letterSpacing:"0.04em", padding:"3px 7px", borderRadius:999, background: isMinted? "#dcfce7": isReady? "#fef3c7":"#dbeafe", color: isMinted? "#15803d": isReady? "#b45309":"#2563eb", border:`1px solid ${isMinted?"#bbf7d0": isReady?"#fde68a":"#bfdbfe"}`}}>
-                        {isMinted? "✓ MINTED": isReady? "☆ READY TO MINT":"IN PROGRESS"}
+                        {b.revokedAt ? "REVOKED" : isMinted? "✓ MINTED": isPending ? "⏳ MINTING" : status === "failed" ? "MINT FAILED" : isReady? "☆ READY TO MINT":"IN PROGRESS"}
                       </span>
                       <div style={{width:44,height:44, borderRadius:12, background:isMinted?"#f0fdf4": isReady?"#fffbeb":"#eff6ff", border:"1px solid #eeeef6", display:"grid", placeItems:"center", fontSize:20}}>
                         {isMinted? "⧉": isReady? "🛡": "⬢"}
@@ -145,11 +187,19 @@ export default function PassportPage() {
                       </div>
                       {isMinted ? (
                         <>
-                          <div style={{fontSize:11, color:"#6b7280"}}>NFT #{String((b as any).tokenId).slice(0,8)} {(b as any).tokenId?.length>8?"…":""}</div>
+                          <div style={{fontSize:11, color:"#6b7280"}}>{b.tokenId ? `Token #${b.tokenId}` : "Token pending"} · {networkName(b)}</div>
                           <button onClick={()=> setSelected(b)} style={{marginTop:4, width:"100%", padding:"8px 12px", borderRadius:10, background:"#f5f3ff", border:"1px solid #ede9fe", color:"#6c63ff", fontSize:12, fontWeight:700, cursor:"pointer"}}>View Credential →</button>
                         </>
+                      ) : isPending ? (
+                        <div style={{fontSize:11, color:"#6b7280", display:"flex", flexDirection:"column", gap:4}}>
+                          <span>Waiting for the transaction to confirm…</span>
+                          {b.explorerUrl && <a href={b.explorerUrl} target="_blank" rel="noreferrer" style={{color:"#6c63ff", fontWeight:700}}>Track transaction ↗</a>}
+                        </div>
                       ) : isReady ? (
-                        <button onClick={()=> handleMint(b)} disabled={mintingId===b.$id} style={{marginTop:6, width:"100%", padding:"10px 12px", borderRadius:10, background:"#6c63ff", color:"#fff", fontSize:12, fontWeight:800, border:"none", cursor:"pointer", opacity: mintingId===b.$id?0.6:1}}>{mintingId===b.$id?"Minting…":"Mint as NFT →"}</button>
+                        <>
+                        {status === "failed" && b.mintError && <div style={{fontSize:11, color:"#b91c1c"}}>{b.mintError}</div>}
+                        <button onClick={()=> handleMint(b)} disabled={mintingId===b.$id} style={{marginTop:6, width:"100%", padding:"10px 12px", borderRadius:10, background:"#6c63ff", color:"#fff", fontSize:12, fontWeight:800, border:"none", cursor:"pointer", opacity: mintingId===b.$id?0.6:1}}>{mintingId===b.$id?"Submitting…": status === "failed" ? "Retry mint →" : "Mint credential →"}</button>
+                        </>
                       ) : (
                         <button onClick={()=> setSelected(b)} style={{marginTop:6, width:"100%", padding:"8px 12px", borderRadius:10, background:"#f5f3ff", border:"1px solid #ede9fe", color:"#6c63ff", fontSize:12, fontWeight:700, cursor:"pointer"}}>Keep Learning →</button>
                       )}
@@ -189,7 +239,7 @@ export default function PassportPage() {
             <h2 style={{fontSize:14,fontWeight:800, color:"#111827", marginBottom:10}}>Recent Activity <span style={{fontSize:11, fontWeight:600, color:"#9ca3af", background:"#f3f4f6", padding:"2px 6px", borderRadius:999, marginLeft:6}}>API • /api/dashboard</span></h2>
             <div style={{background:"#fff", border:"1px solid #eeeef6", borderRadius:12, overflow:"hidden"}}>
               {(recentActivity.length ? recentActivity : [
-                {icon:"🏆", text: latest ? `You minted "${latest.title}" as NFT` : "No activity yet — complete a module", time:"—"},
+                {icon:"🏆", text: latest && badgeMintStatus(latest) === "minted" ? `You minted "${latest.title}"` : "No activity yet — complete a module", time:"—"},
               ]).map((a,i,arr)=>(
                 <div key={i} style={{display:"flex", gap:10, padding:"12px 14px", borderBottom: i<arr.length-1?"1px solid #f3f4f6":"none", alignItems:"center"}}>
                   <div style={{width:28,height:28, borderRadius:8, background:"#f5f3ff", display:"grid", placeItems:"center", fontSize:12}}>{a.icon}</div>
@@ -215,10 +265,10 @@ export default function PassportPage() {
               </div>
               <div style={{background:"#f5f3ff", border:"1px solid #ede9fe", borderRadius:10, padding:"6px 8px", display:"inline-block", fontSize:10, fontWeight:700, color:"#6c63ff", marginBottom:8}}>Certified</div>
               <div style={{fontSize:13,fontWeight:800, color:"#111827", lineHeight:1.2}}>{latest.title.replace("Certified: ","")}</div>
-              <div style={{display:"flex", justifyContent:"space-between", fontSize:11, color:"#6b7280", marginTop:8}}><span>Mastery</span><span style={{fontWeight:700, color:"#111827"}}>{(latest as any).score||67}%</span></div>
-              <div style={{height:6, borderRadius:999, background:"#f3f4f6", marginTop:4, overflow:"hidden"}}><div style={{width:`${(latest as any).score||67}%`, height:"100%", background:"#6c63ff"}}/></div>
+              <div style={{display:"flex", justifyContent:"space-between", fontSize:11, color:"#6b7280", marginTop:8}}><span>Mastery</span><span style={{fontWeight:700, color:"#111827"}}>{latest.score ?? 0}%</span></div>
+              <div style={{height:6, borderRadius:999, background:"#f3f4f6", marginTop:4, overflow:"hidden"}}><div style={{width:`${latest.score ?? 0}%`, height:"100%", background:"#6c63ff"}}/></div>
               <div style={{display:"flex", justifyContent:"space-between", marginTop:8, fontSize:11, color:"#6b7280"}}>
-                <span>✓ Verified on Sepolia</span><span>#{(latest as any).tokenId?.toString().slice(0,8) || "17879455"}</span>
+                <span>{badgeMintStatus(latest) === "minted" ? `✓ Minted on ${networkName(latest)}` : "Not minted yet"}</span><span>{latest.tokenId ? `#${latest.tokenId}` : ""}</span>
               </div>
               <button onClick={()=> setSelected(latest)} style={{marginTop:10, width:"100%", padding:"10px 12px", borderRadius:10, background:"#f5f3ff", border:"1px solid #ede9fe", color:"#6c63ff", fontSize:12, fontWeight:700, cursor:"pointer"}}>View Credential →</button>
             </div>
@@ -245,7 +295,12 @@ export default function PassportPage() {
         )}
       </AnimatePresence>
 
-      {error && <div style={{maxWidth:1300, margin:"0 auto", padding:"0 24px"}}><div style={{background:"#fef2f2", border:"1px solid #fecaca", color:"#dc2626", padding:12, borderRadius:10, fontSize:13}}>{error}</div></div>}
+      {error && <div style={{maxWidth:1300, margin:"0 auto", padding:"0 24px"}}><div style={{background:"#fef2f2", border:"1px solid #fecaca", color:"#dc2626", padding:12, borderRadius:10, fontSize:13, display:"flex", alignItems:"center", gap:12}}>
+        <span style={{flex:1}}>{error}</span>
+        {needsWallet && !walletVerified && (walletAddress
+          ? <button onClick={async()=>{ const ok = await linkWallet(); if(ok){ setNeedsWallet(false); setError(null);} }} disabled={linking} style={{padding:"6px 12px", borderRadius:8, background:"#6c63ff", color:"#fff", border:"none", fontWeight:700, fontSize:12, cursor:"pointer", opacity: linking?0.6:1}}>{linking ? "Waiting for signature…" : "Verify wallet"}</button>
+          : <span style={{fontSize:12, color:"#374151"}}>Connect a wallet from the top bar first.</span>)}
+      </div></div>}
     </div>
   );
 }
@@ -298,18 +353,18 @@ function ApiBackedProof({badge, score}:{badge:Badge, score:number}){
     <div style={{background:"#fff", border:"1px solid #e5e7eb", borderRadius:12, padding:12}}>
       <div style={{fontSize:11, fontWeight:800, color:"#111827", marginBottom:8}}>Proof of Learning <span style={{fontSize:10, color:"#9ca3af", fontWeight:600}}>• API • /api/progress + /api/badges</span></div>
       <div style={{display:"grid", gridTemplateColumns:"repeat(3,1fr)", gap:8, fontSize:11, color:"#374151"}}>
-        <div>✓ Badge score<br/><span style={{color:"#111827", fontWeight:700}}>{score}%</span> <span style={{color:"#6b7280"}}>on-chain record</span></div>
+        <div>✓ Badge score<br/><span style={{color:"#111827", fontWeight:700}}>{score}%</span> <span style={{color:"#6b7280"}}>server-graded</span></div>
         <div>✓ Topics mastered<br/><span style={{color:"#111827", fontWeight:700}}>{stats ? `${stats.doneTopics} / ${stats.totalTopics||"—"}` : "—"}</span> <span style={{color:"#6b7280"}}>roadmap progress</span></div>
-        <div>✓ Credential<br/><span style={{color:"#111827", fontWeight:700}}>{(badge as any).tokenId ? "Minted" : "Not minted"}</span> <span style={{color:"#6b7280"}}>{(badge as any).txHash ? "tx available" : "mint to verify"}</span></div>
+        <div>✓ Credential<br/><span style={{color:"#111827", fontWeight:700}}>{badgeMintStatus(badge) === "minted" ? "Minted" : "Not minted"}</span> <span style={{color:"#6b7280"}}>{badge.txHash ? "tx available" : "mint to anchor on-chain"}</span></div>
       </div>
     </div>
   );
 }
 
 function CertificateCard({badge, userName}:{badge:Badge, userName:string}){
-  const score = (badge as any).score || 67;
-  const token = (badge as any).tokenId || "17879455";
-  const tx = (badge as any).txHash || "0x7d45...ab12";
+  const score = badge.score ?? 0;
+  const token = badge.tokenId ? `#${badge.tokenId}` : "Not minted";
+  const issued = badge.mintedAt || badge.createdAt;
   return (
     <div style={{background:"#fff", border:"1px solid #e5e7eb", borderRadius:16, padding:16, textAlign:"center"}}>
       <div style={{display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:8}}>
@@ -321,25 +376,36 @@ function CertificateCard({badge, userName}:{badge:Badge, userName:string}){
       <div style={{width:36,height:36, borderRadius:999, background:"#ede9fe", display:"grid", placeItems:"center", margin:"10px auto", color:"#6c63ff"}}>🏅</div>
       <div style={{fontSize:11, fontWeight:700, color:"#7c3aed"}}>{score}% MASTERY</div>
       <div style={{fontSize:11, fontWeight:700, color:"#111827", marginTop:4}}>{userName.toUpperCase()}</div>
-      <div style={{fontSize:10, color:"#6b7280"}}>{new Date().toLocaleDateString("en-US",{year:"numeric", month:"long", day:"numeric"}).toUpperCase()} • #{token}</div>
+      <div style={{fontSize:10, color:"#6b7280"}}>{issued ? new Date(issued).toLocaleDateString("en-US",{year:"numeric", month:"long", day:"numeric"}).toUpperCase() : "—"} • {token}</div>
     </div>
   );
 }
 
 function CertificateDetail({badge, userName, onClose}:{badge:Badge, userName:string, onClose:()=>void}){
-  const score = (badge as any).score ?? 0;
-  const token = (badge as any).tokenId || "—";
-  const tx = (badge as any).txHash || "";
-  const ipfs = (badge as any).ipfsHash || "";
-  const contract = process.env.NEXT_PUBLIC_CONTRACT_ADDRESS || "0x8a3f...91c2";
-  const mintedAt = (badge as any).mintedAt || badge.createdAt;
-  const qrData = tx ? `https://sepolia.etherscan.io/tx/${tx}` : `ipfs://${ipfs}`;
-  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(qrData)}`;
+  const score = badge.score ?? 0;
+  const status = badgeMintStatus(badge);
+  const onChain = status === "minted" && !badge.revokedAt;
+  const token = badge.tokenId || "—";
+  const tx = badge.txHash || "";
+  const explorer = badge.explorerUrl || null;
+  const ipfs = badge.ipfsHash || "";
+  const contract = badge.contractAddress || "";
+  const contractLink = contractUrl(badge);
+  const network = networkName(badge);
+  const mintedAt = badge.mintedAt || null;
+  const [copied, setCopied] = useState(false);
+  const verifyUrl = typeof window !== "undefined" ? `${window.location.origin}${verifyPath(badge)}` : verifyPath(badge);
+  const qrUrl = `https://api.qrserver.com/v1/create-qr-code/?size=120x120&data=${encodeURIComponent(verifyUrl)}`;
+  const share = async () => {
+    try { await navigator.clipboard.writeText(verifyUrl); setCopied(true); setTimeout(()=>setCopied(false), 2000); } catch {}
+  };
   return (
     <div style={{display:"flex", flexDirection:"column", gap:14}}>
       <div style={{display:"flex", alignItems:"center", gap:8}}>
         <button onClick={onClose} style={{fontSize:12, color:"#6c63ff", fontWeight:600, background:"none", border:"none", cursor:"pointer"}}>← Back to Achievements</button>
-        <span style={{marginLeft:"auto", fontSize:10, fontWeight:800, color:"#15803d", background:"#dcfce7", border:"1px solid #bbf7d0", padding:"4px 8px", borderRadius:999}}>✓ ON-CHAIN VERIFIED</span>
+        {badge.revokedAt ? <span style={{marginLeft:"auto", fontSize:10, fontWeight:800, color:"#b91c1c", background:"#fee2e2", border:"1px solid #fecaca", padding:"4px 8px", borderRadius:999}}>REVOKED</span>
+          : onChain ? <span style={{marginLeft:"auto", fontSize:10, fontWeight:800, color:"#15803d", background:"#dcfce7", border:"1px solid #bbf7d0", padding:"4px 8px", borderRadius:999}}>✓ MINTED ON-CHAIN</span>
+          : <span style={{marginLeft:"auto", fontSize:10, fontWeight:800, color:"#92400e", background:"#fef3c7", border:"1px solid #fde68a", padding:"4px 8px", borderRadius:999}}>{status === "pending" || status === "submitted" ? "MINTING" : "NOT ON-CHAIN"}</span>}
       </div>
 
       <div style={{background:"#fff", border:"1px solid #e5e7eb", borderRadius:16, padding:20, textAlign:"center", position:"relative"}}>
@@ -350,15 +416,15 @@ function CertificateDetail({badge, userName, onClose}:{badge:Badge, userName:str
         <div style={{width:48,height:48, borderRadius:999, background:"#ede9fe", display:"grid", placeItems:"center", margin:"12px auto", fontSize:20, color:"#6c63ff"}}>🏅</div>
         <div style={{fontSize:11, fontWeight:800, color:"#7c3aed"}}>{score}% MASTERY</div>
         <div style={{fontSize:13, fontWeight:800, color:"#111827", marginTop:6}}>{userName.toUpperCase()}</div>
-        <div style={{fontSize:11, color:"#6b7280", marginTop:2}}>{mintedAt ? new Date(mintedAt).toLocaleDateString("en-US",{year:"numeric", month:"long", day:"numeric"}).toUpperCase() : "—"} • #{token}</div>
+        <div style={{fontSize:11, color:"#6b7280", marginTop:2}}>{new Date(mintedAt || badge.createdAt).toLocaleDateString("en-US",{year:"numeric", month:"long", day:"numeric"}).toUpperCase()}{badge.tokenId ? ` • #${token}` : ""}</div>
         <div style={{display:"flex", justifyContent:"space-between", alignItems:"flex-end", marginTop:12}}>
-          <div style={{fontSize:10, color:"#6b7280", textAlign:"left"}}><div>Sepolia</div><div style={{fontFamily:"monospace"}}>#{token}</div></div>
-          {tx || ipfs ? <img src={qrUrl} alt="QR" style={{width:64, height:64, border:"1px solid #e5e7eb", borderRadius:8}} /> : <div style={{width:64,height:64, border:"1px dashed #e5e7eb", borderRadius:8, display:"grid", placeItems:"center", fontSize:10, color:"#9ca3af"}}>No tx</div>}
+          <div style={{fontSize:10, color:"#6b7280", textAlign:"left"}}><div>{network}</div><div style={{fontFamily:"monospace"}}>{badge.tokenId ? `#${token}` : "off-chain"}</div></div>
+          <img src={qrUrl} alt="QR code linking to the public verification page" style={{width:64, height:64, border:"1px solid #e5e7eb", borderRadius:8}} />
         </div>
         <div style={{display:"flex", gap:8, marginTop:12}}>
-          <button style={{flex:1, padding:"8px 10px", borderRadius:8, background:"#f5f3ff", border:"1px solid #ede9fe", color:"#6c63ff", fontSize:11, fontWeight:700, display:"flex", alignItems:"center", justifyContent:"center", gap:4}}>↗ Share Credential</button>
-          <button style={{flex:1, padding:"8px 10px", borderRadius:8, background:"#fff", border:"1px solid #e5e7eb", color:"#374151", fontSize:11, fontWeight:700}}>⬇ Download</button>
-          {tx ? <a href={`https://sepolia.etherscan.io/tx/${tx}`} target="_blank" rel="noreferrer" style={{flex:1, padding:"8px 10px", borderRadius:8, background:"#fff", border:"1px solid #e5e7eb", color:"#374151", fontSize:11, fontWeight:700, textAlign:"center", textDecoration:"none", display:"grid", placeItems:"center"}}>View on Explorer ↗</a> : <span style={{flex:1, padding:"8px 10px", borderRadius:8, background:"#f3f4f6", border:"1px solid #e5e7eb", color:"#9ca3af", fontSize:11, fontWeight:700, textAlign:"center", display:"grid", placeItems:"center"}}>No tx yet</span>}
+          <button onClick={share} style={{flex:1, padding:"8px 10px", borderRadius:8, background:"#f5f3ff", border:"1px solid #ede9fe", color:"#6c63ff", fontSize:11, fontWeight:700, display:"flex", alignItems:"center", justifyContent:"center", gap:4, cursor:"pointer"}}>{copied ? "✓ Link copied" : "↗ Copy verify link"}</button>
+          <a href={verifyPath(badge)} target="_blank" rel="noreferrer" style={{flex:1, padding:"8px 10px", borderRadius:8, background:"#fff", border:"1px solid #e5e7eb", color:"#374151", fontSize:11, fontWeight:700, textAlign:"center", textDecoration:"none", display:"grid", placeItems:"center"}}>Public page ↗</a>
+          {explorer ? <a href={explorer} target="_blank" rel="noreferrer" style={{flex:1, padding:"8px 10px", borderRadius:8, background:"#fff", border:"1px solid #e5e7eb", color:"#374151", fontSize:11, fontWeight:700, textAlign:"center", textDecoration:"none", display:"grid", placeItems:"center"}}>View on Explorer ↗</a> : <span style={{flex:1, padding:"8px 10px", borderRadius:8, background:"#f3f4f6", border:"1px solid #e5e7eb", color:"#9ca3af", fontSize:11, fontWeight:700, textAlign:"center", display:"grid", placeItems:"center"}}>No tx yet</span>}
         </div>
       </div>
 
@@ -379,9 +445,9 @@ function CertificateDetail({badge, userName, onClose}:{badge:Badge, userName:str
           <div style={{background:"#fff", border:"1px solid #e5e7eb", borderRadius:12, padding:12}}>
             <div style={{fontSize:10, fontWeight:700, color:"#9ca3af", letterSpacing:"0.06em"}}>VERIFICATION</div>
             <div style={{marginTop:8, display:"flex", flexDirection:"column", gap:6, fontSize:11}}>
-              <div>{tx ? "✓" : "○"} <b>{tx ? "On-chain Verified" : "Not yet on-chain"}</b> <span style={{color:"#6b7280"}}>Sepolia Testnet</span></div>
+              <div>{onChain ? "✓" : "○"} <b>{onChain ? "Minted on-chain" : "Not yet on-chain"}</b> <span style={{color:"#6b7280"}}>{network}</span></div>
               <div>Token ID <span style={{fontFamily:"monospace", background:"#f3f4f6", padding:"1px 6px", borderRadius:6}}>#{token}</span></div>
-              <div>Contract Address <span style={{fontFamily:"monospace", fontSize:10}}>{contract.slice(0,10)}…{contract.slice(-4)}</span> <a href={contract.startsWith("0x") ? `https://sepolia.etherscan.io/address/${contract}` : "#"} target="_blank" rel="noreferrer" style={{color:"#6c63ff", fontSize:10}}>↗</a></div>
+              <div>Contract Address {contract ? <><span style={{fontFamily:"monospace", fontSize:10}}>{contract.slice(0,10)}…{contract.slice(-4)}</span> {contractLink && <a href={contractLink} target="_blank" rel="noreferrer" style={{color:"#6c63ff", fontSize:10}}>↗</a>}</> : "—"}</div>
             </div>
           </div>
         </div>
@@ -394,10 +460,10 @@ function CertificateDetail({badge, userName, onClose}:{badge:Badge, userName:str
         <div style={{fontSize:11, fontWeight:800, color:"#111827", marginBottom:8}}>On-Chain Record <span style={{fontSize:10, color:"#9ca3af", fontWeight:600}}>• API • badges table</span></div>
         <div style={{display:"grid", gridTemplateColumns:"repeat(4,1fr)", gap:8, fontSize:11}}>
           <div><div style={{color:"#9ca3af"}}>Token ID</div><div style={{fontFamily:"monospace"}}>#{token}</div></div>
-          <div><div style={{color:"#9ca3af"}}>Network</div><div>Sepolia Testnet</div></div>
-          <div><div style={{color:"#9ca3af"}}>Contract</div><div style={{fontFamily:"monospace", fontSize:10}} title={contract}>{contract.slice(0,8)}…</div></div>
+          <div><div style={{color:"#9ca3af"}}>Network</div><div>{network}</div></div>
+          <div><div style={{color:"#9ca3af"}}>Contract</div><div style={{fontFamily:"monospace", fontSize:10}} title={contract}>{contract ? `${contract.slice(0,8)}…` : "—"}</div></div>
           <div><div style={{color:"#9ca3af"}}>Minted On</div><div>{mintedAt ? new Date(mintedAt).toLocaleDateString() : "—"}</div></div>
-          <div><div style={{color:"#9ca3af"}}>Transaction</div><div style={{fontFamily:"monospace", color:"#6c63ff"}}>{tx ? `${tx.slice(0,10)}…` : "—"}</div></div>
+          <div><div style={{color:"#9ca3af"}}>Transaction</div><div style={{fontFamily:"monospace", color:"#6c63ff"}}>{tx && explorer ? <a href={explorer} target="_blank" rel="noreferrer" style={{color:"#6c63ff"}}>{tx.slice(0,10)}…</a> : tx ? `${tx.slice(0,10)}…` : "—"}</div></div>
           <div style={{gridColumn:"span 3"}}><div style={{color:"#9ca3af"}}>Metadata (IPFS)</div><div style={{fontFamily:"monospace", color:"#6c63ff"}}>{ipfs ? `${ipfs.slice(0,22)}…` : "—"}</div></div>
         </div>
       </div>

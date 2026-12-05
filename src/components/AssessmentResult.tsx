@@ -9,6 +9,8 @@ type Assessment = {
   checklist: ChecklistItem[];
   strengths: string[]; gaps: string[];
   nextTopic: string; overallFeedback: string;
+  commitSha?: string; branch?: string; repoUrl?: string;
+  deterministicChecks?: { checkpoint: string; status: 'found' | 'missing' | 'not_checkable'; foundIn: string[] }[];
 };
 
 function useCountUp(target: number, duration = 1200) {
@@ -137,6 +139,34 @@ export default function AssessmentResult({ result }: { result: Assessment }) {
           </ul>
         </div>
       </div>
+
+      {result.deterministicChecks && result.deterministicChecks.some(d => d.status !== 'not_checkable') && (
+        <div className="border-t border-white/[0.06] px-6 py-4">
+          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#444]">Automated code search</p>
+          <ul className="mt-2 space-y-1">
+            {result.deterministicChecks.filter(d => d.status !== 'not_checkable').map((d, i) => (
+              <li key={i} className={`text-xs ${d.status === 'found' ? 'text-emerald-400' : 'text-red-400'}`}>
+                {d.status === 'found' ? '✓' : '✗'} {d.checkpoint}
+                {d.foundIn.length > 0 && <span className="text-[#555]"> — {d.foundIn.slice(0, 2).join(', ')}</span>}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {result.commitSha && (
+        <div className="border-t border-white/[0.06] px-6 py-3 text-[11px] text-[#555]">
+          Graded at{' '}
+          {result.repoUrl ? (
+            <a href={`${result.repoUrl}/tree/${result.commitSha}`} target="_blank" rel="noopener noreferrer" className="font-mono text-[#888] underline">
+              {result.commitSha.slice(0, 10)}
+            </a>
+          ) : (
+            <span className="font-mono">{result.commitSha.slice(0, 10)}</span>
+          )}
+          {result.branch ? ` on ${result.branch}` : ''}
+        </div>
+      )}
 
       {result.nextTopic && (
         <div className="border-t border-white/[0.06] px-6 py-4">

@@ -1,133 +1,157 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
+import { z } from 'zod';
 import { getSource } from '@/lib/db/sources';
-import { createQuizAttempt } from '@/lib/db/quizzes';
-import { createBadge } from '@/lib/db/badges';
+import {
+  getQuizForUser,
+  claimQuizSubmission,
+  createQuizAttemptForQuiz,
+  setQuizAttempt,
+  reopenQuizSubmission,
+  getBestRepoAssessment,
+} from '@/lib/db/quizzes';
+import { createBadge, getBadgeByIdempotencyKey, updateBadgeFields } from '@/lib/db/badges';
+import { gradeQuiz, finalScore, CERT_THRESHOLD } from '@/lib/credentials/quiz';
 
+const BodySchema = z.object({
+  quizId: z.string().uuid(),
+  answers: z.record(z.string(), z.number().int().min(-1).max(3)),
+  honorAccepted: z.literal(true),
+});
+
+/**
+ * POST /api/quiz/submit
+ * Grades a stored quiz against its server-held answer key. The browser never
+ * sees the key before this call, and nothing about the score, the practical
+ * assignment or the questions is taken from the request.
+ */
 export async function POST(req: NextRequest) {
   try {
     const { userId } = await auth();
     if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const body = await req.json() as {
-      sourceId: string;
-      topic?: string;
-      questions: Array<{ id: string; question: string; options: string[]; correctIndex: number; explanation: string }>;
-      answers: number[];
-      assignmentPassed?: boolean; // for coding topics: did practical checkpoints pass
-      honorAccepted?: boolean;
-    };
+    const parsed = BodySchema.safeParse(await req.json().catch(() => null));
+    if (!parsed.success) {
+      const honorMissing = parsed.error.issues.some(i => i.path[0] === 'honorAccepted');
+      return NextResponse.json(
+        { error: honorMissing ? 'You must accept the honor pledge to submit.' : 'quizId and answers are required.' },
+        { status: 400 }
+      );
+    }
+    const { quizId, answers } = parsed.data;
 
-    if (!body.sourceId || !Array.isArray(body.questions) || !Array.isArray(body.answers)) {
-      return NextResponse.json({ error: 'sourceId, questions, answers required' }, { status: 400 });
+    const quiz = await getQuizForUser(quizId, userId);
+    if (!quiz) return NextResponse.json({ error: 'Quiz not found' }, { status: 404 });
+    if (quiz.status !== 'open') {
+      return NextResponse.json({ error: 'This quiz was already submitted. Generate a new quiz to retry.', code: 'ALREADY_SUBMITTED' }, { status: 409 });
+    }
+    if (new Date(quiz.expiresAt).getTime() < Date.now()) {
+      return NextResponse.json({ error: 'This quiz expired. Generate a new quiz to retry.', code: 'EXPIRED' }, { status: 410 });
     }
 
-    const source = await getSource(body.sourceId);
+    const source = await getSource(quiz.sourceId);
     if (!source || source.userId !== userId) return NextResponse.json({ error: 'Source not found' }, { status: 404 });
 
-    // Anti-cheat: honor must be accepted for cert-eligible submission
-    if (body.honorAccepted === false) {
-      return NextResponse.json({ error: 'Honor pledge must be accepted to submit certification quiz' }, { status: 400 });
+    // Practical evidence comes only from the server-side repo assessment.
+    const assessment = quiz.isCoding ? await getBestRepoAssessment(quizId, userId) : null;
+
+    // Claim the quiz last so a failed lookup above does not burn the attempt.
+    const claimed = await claimQuizSubmission(quizId, userId);
+    if (!claimed) {
+      return NextResponse.json({ error: 'This quiz was already submitted.', code: 'ALREADY_SUBMITTED' }, { status: 409 });
     }
 
-    const total = body.questions.length;
-    let correct = 0;
-    const results = body.questions.map((q, i) => {
-      const ans = body.answers[i];
-      const isCorrect = ans === q.correctIndex;
-      if (isCorrect) correct += 1;
-      return { questionId: q.id, question: q.question, correctIndex: q.correctIndex, userAnswer: ans, isCorrect, explanation: q.explanation };
-    });
+    const grade = gradeQuiz(claimed.questions, answers);
+    const { score, gate } = finalScore(grade.theoryScore, claimed.isCoding, assessment);
+    const passed = score >= CERT_THRESHOLD;
 
-    const theoryScore = total > 0 ? Math.round((correct / total) * 100) : 0;
-
-    // For coding topics: final score blends theory + assignment (70/30). Assignment gate: must pass if required.
-    let finalScore = theoryScore;
-    let assignmentGate: 'not_required' | 'passed' | 'failed' = 'not_required';
-    if (typeof body.assignmentPassed === 'boolean') {
-      assignmentGate = body.assignmentPassed ? 'passed' : 'failed';
-      // Weighted blend: if assignment exists, theory 70% weight, assignment 30% (pass=100, fail=0)
-      const assignmentScore = body.assignmentPassed ? 100 : 0;
-      finalScore = Math.round(theoryScore * 0.7 + assignmentScore * 0.3);
-      // Enforce: if assignment failed, cannot certify even if theory high
-      if (!body.assignmentPassed) finalScore = Math.min(finalScore, 79);
+    let attempt;
+    try {
+      attempt = await createQuizAttemptForQuiz({
+        quizId,
+        sourceId: quiz.sourceId,
+        userId,
+        questions: claimed.questions,
+        answers: claimed.questions.map(q => grade.results.find(r => r.questionId === q.id)?.userAnswer ?? -1),
+        score,
+      });
+    } catch (err) {
+      // Nothing was recorded: give the attempt back instead of burning it.
+      console.error('[quiz/submit] could not store attempt:', err);
+      await reopenQuizSubmission(quizId, userId);
+      return NextResponse.json({ error: 'Could not save your answers. Please submit again.', code: 'RETRY' }, { status: 503 });
     }
+    await setQuizAttempt(quizId, attempt.$id);
 
-    const passed = finalScore >= 80;
-
-    // Persist attempt (threshold now 80)
-    const attempt = await createQuizAttempt({
-      sourceId: body.sourceId,
-      userId,
-      questions: body.questions as any,
-      answers: body.answers,
-      score: finalScore,
-    });
-
-    // Patch passed flag if needed (createQuizAttempt currently uses 70 threshold internally; we override logic for cert)
-    // We store the true pass (80) in response; DB row passed reflects legacy 70 — acceptable, but we also create badge on 80
-    let badge: any = null;
-    let certificateEligible = passed;
+    // One certification badge per (user, source). A better passing score on a
+    // badge that is not minted yet replaces the evidence; minted badges are frozen.
+    let badge: { id: string; title: string; mintStatus: string } | null = null;
     if (passed) {
+      const topic = claimed.topic || source.title || 'Certification';
+      const idempotencyKey = `cert:${userId}:${quiz.sourceId}`;
       try {
-        const topic = body.topic || source.title || 'Certification';
-        const idempotencyKey = `quiz-cert-${body.sourceId}-${userId}-${attempt.$id}`;
-        // Check duplicate?
-        const { getBadgeByIdempotencyKey } = await import('@/lib/db/badges');
         const existing = await getBadgeByIdempotencyKey(idempotencyKey);
         if (!existing) {
-          badge = await createBadge({
+          const created = await createBadge({
             userId,
             type: 'skill',
             title: `Certified: ${topic}`,
             skill: topic,
-            sourceId: body.sourceId,
+            sourceId: quiz.sourceId,
             workspaceId: source.workspaceId,
             evidenceIds: [attempt.$id],
-            score: finalScore,
+            score,
             idempotencyKey,
           });
+          badge = { id: created.$id, title: created.title, mintStatus: 'none' };
         } else {
-          badge = existing;
+          const mintable = (existing.mintStatus ?? 'none') === 'none' || existing.mintStatus === 'failed';
+          if (mintable && !existing.tokenId && score >= existing.score) {
+            await updateBadgeFields(existing.$id, { score, evidenceIds: JSON.stringify([attempt.$id]) });
+          }
+          badge = { id: existing.$id, title: existing.title, mintStatus: existing.mintStatus ?? 'none' };
         }
       } catch (e) {
-        console.warn('[quiz/submit] badge create failed', e);
+        console.error('[quiz/submit] badge create failed', e);
       }
     }
 
-    // Mastery update hook
     try {
       const { upsertMastery } = await import('@/lib/db/mastery');
-      // FSRS stability proxy: ~ theoryScore% * 7 days
-      const stability = Math.max(1, Math.round((finalScore / 100) * 14));
       await upsertMastery({
         studentId: userId,
         workspaceId: source.workspaceId,
-        conceptId: body.sourceId, // use source as concept for cert
-        masteryScore: finalScore / 100,
-        stability,
+        conceptId: quiz.sourceId,
+        masteryScore: score / 100,
+        stability: Math.max(1, Math.round((score / 100) * 14)),
         sourceOfMastery: 'quiz',
       });
     } catch {}
 
     return NextResponse.json({
+      quizId,
       attemptId: attempt.$id,
-      theoryScore,
-      finalScore,
+      theoryScore: grade.theoryScore,
+      finalScore: score,
       passed,
-      certificateEligible,
-      assignmentGate,
-      threshold: 80,
-      total,
-      correct,
-      results,
-      badge: badge ? { id: badge.$id, title: badge.title } : null,
+      certificateEligible: passed,
+      assignmentGate: gate,
+      assignmentScore: assessment?.score ?? null,
+      threshold: CERT_THRESHOLD,
+      total: grade.total,
+      correct: grade.correct,
+      results: grade.results,
+      badge,
       message: passed
-        ? `Certified! Score ${finalScore}% — blockchain certificate can now be minted (≥80%).`
-        : `Score ${finalScore}%. Need 80% to mint certificate. ${assignmentGate === 'failed' ? 'Practical assignment must pass.' : 'Review weak areas and retry.'}`,
+        ? `Certified with ${score}%. You can now mint this credential.`
+        : gate === 'missing'
+          ? `Theory ${grade.theoryScore}%. Verify your practical assignment repo to complete certification.`
+          : gate === 'failed'
+            ? `Score ${score}%. The practical assignment must pass (70%+) to certify.`
+            : `Score ${score}%. You need ${CERT_THRESHOLD}% to certify. Review the weak concepts and retry.`,
     });
   } catch (e) {
     console.error('[quiz/submit] error', e);
-    return NextResponse.json({ error: e instanceof Error ? e.message : 'Failed to submit quiz' }, { status: 500 });
+    return NextResponse.json({ error: 'Failed to submit quiz' }, { status: 500 });
   }
 }

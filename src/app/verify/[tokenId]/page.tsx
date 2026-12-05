@@ -1,127 +1,197 @@
-"use client";
-import React, { useEffect, useState } from "react";
-import { useParams } from "next/navigation";
-import { motion } from "framer-motion";
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { cache } from 'react';
+import { getPublicCredential, type CredentialStatus } from '@/lib/credentials/public';
+import { CopyButton } from './CopyButton';
 
-export default function VerifyPage() {
-  const params = useParams();
-  const tokenId = params.tokenId as string;
-  const [certData, setCertData] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+// The route segment is named [tokenId] for old links; the value is the credential (badge) id.
+type Params = Promise<{ tokenId: string }>;
 
-  useEffect(() => {
-    if (!tokenId) return;
-    fetch(`/api/nft/verify/${tokenId}`)
-      .then(r => {
-        if (!r.ok) throw new Error("Certificate not found or invalid token.");
-        return r.json();
-      })
-      .then(setCertData)
-      .catch(e => setError(e.message))
-      .finally(() => setLoading(false));
-  }, [tokenId]);
+export const revalidate = 120;
+
+// generateMetadata and the page share one lookup (and one RPC check) per request.
+const loadCredential = cache(getPublicCredential);
+
+const STATUS: Record<CredentialStatus, { label: string; detail: string; tone: string }> = {
+  verified_on_chain: {
+    label: 'Verified on-chain',
+    detail: 'The token exists on-chain, is held by the wallet below, and points to this credential’s metadata.',
+    tone: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300',
+  },
+  minted_unverified: {
+    label: 'Minted (on-chain check unavailable)',
+    detail: 'LearnLoop recorded a confirmed mint, but the chain could not be checked just now. Use the explorer links to check it yourself.',
+    tone: 'border-amber-500/30 bg-amber-500/10 text-amber-200',
+  },
+  issued_off_chain: {
+    label: 'Issued, not on-chain',
+    detail: 'LearnLoop issued this credential from a server-graded assessment. The holder has not minted it to a wallet.',
+    tone: 'border-sky-500/30 bg-sky-500/10 text-sky-200',
+  },
+  revoked: {
+    label: 'Revoked',
+    detail: 'This credential was revoked by the issuer and should no longer be relied on.',
+    tone: 'border-red-500/30 bg-red-500/10 text-red-300',
+  },
+};
+
+function fmtDate(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+}
+
+function ipfsGateway(uri: string | null): string | null {
+  if (!uri) return null;
+  if (uri.startsWith('ipfs://')) return `https://ipfs.io/ipfs/${uri.slice(7)}`;
+  if (uri.startsWith('https://')) return uri;
+  return null;
+}
+
+export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
+  const { tokenId } = await params;
+  const cred = await loadCredential(tokenId).catch(() => null);
+  if (!cred) return { title: 'Credential not found · LearnLoop' };
+  const title = `${cred.title} · LearnLoop credential`;
+  const description = `${STATUS[cred.status].label}. Score ${cred.score ?? '—'}%, issued ${fmtDate(cred.issuedAt)}.`;
+  return { title, description, openGraph: { title, description }, robots: { index: false } };
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex flex-col gap-0.5 sm:flex-row sm:items-baseline sm:gap-4 py-2 border-b border-white/5 last:border-0">
+      <dt className="w-40 shrink-0 text-xs text-[#8A90A0]">{label}</dt>
+      <dd className="text-sm text-[#E8E8EA] break-all">{children}</dd>
+    </div>
+  );
+}
+
+export default async function VerifyPage({ params }: { params: Params }) {
+  const { tokenId } = await params;
+  let cred = null;
+  let failed = false;
+  try {
+    cred = await loadCredential(tokenId);
+  } catch (e) {
+    console.error('[verify] lookup failed', e);
+    failed = true;
+  }
+
+  if (!cred) {
+    return (
+      <main className="min-h-screen bg-[#0B0D11] text-white grid place-items-center px-6">
+        <div className="max-w-md text-center space-y-3">
+          <h1 className="text-xl font-bold">{failed ? 'Could not load this credential' : 'Credential not found'}</h1>
+          <p className="text-sm text-[#A2A8B5]">
+            {failed
+              ? 'Something went wrong while looking it up. Try again in a minute.'
+              : 'Check that the link is complete. Verification links look like /verify/ followed by a long id.'}
+          </p>
+          <Link href="/" className="inline-block text-sm text-[#7C5CFF] underline">Go to LearnLoop</Link>
+        </div>
+      </main>
+    );
+  }
+
+  const status = STATUS[cred.status];
+  const { quiz, repo } = cred.evidence;
+  const chain = cred.chain;
+  const metadataLink = ipfsGateway(chain.metadataUri);
 
   return (
-    <div style={{
-      minHeight: "100vh",
-      background: "var(--color-bg-base)",
-      display: "flex",
-      flexDirection: "column",
-      alignItems: "center",
-      justifyContent: "center",
-      padding: "48px 24px",
-    }}>
-      {/* Header */}
-      <motion.div
-        initial={{ opacity: 0, y: -16 }}
-        animate={{ opacity: 1, y: 0 }}
-        style={{ textAlign: "center", marginBottom: 40 }}
-      >
-        <div style={{
-          display: "inline-flex", alignItems: "center", gap: 8,
-          background: "var(--color-brand-light)", color: "var(--color-brand)",
-          padding: "6px 16px", borderRadius: 999, fontSize: 13, fontWeight: 600,
-          marginBottom: 16,
-        }}>
-          <svg viewBox="0 0 24 24" fill="none" style={{ width: 14, height: 14 }}>
-            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
-          Blockchain Verified
-        </div>
-        <h1 style={{ fontSize: 28, fontWeight: 700, color: "var(--color-text-primary)", margin: 0 }}>
-          Credential Verification
-        </h1>
-        <p style={{ fontSize: 15, color: "var(--color-text-secondary)", marginTop: 6 }}>
-          Token ID: <span style={{ fontFamily: "var(--font-mono)", fontSize: 12 }}>{tokenId}</span>
-        </p>
-      </motion.div>
+    <main className="min-h-screen bg-[#0B0D11] text-white px-4 py-12">
+      <div className="mx-auto max-w-2xl space-y-6">
+        <header className="text-center space-y-1">
+          <p className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-[#7C5CFF]">LearnLoop credential verification</p>
+          <h1 className="text-2xl font-extrabold">{cred.title.replace(/^Certified:\s*/, '')}</h1>
+          {cred.skill && <p className="text-sm text-[#A2A8B5]">{cred.skill}</p>}
+        </header>
 
-      {loading ? (
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 12 }}>
-          <div style={{ width: 36, height: 36, border: "3px solid var(--color-border)", borderTopColor: "var(--color-brand)", borderRadius: "50%", animation: "spin-slow 0.8s linear infinite" }} />
-          <p style={{ color: "var(--color-text-muted)", fontSize: 14 }}>Querying blockchain…</p>
-        </div>
-      ) : error ? (
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className="card"
-          style={{ maxWidth: 420, width: "100%", textAlign: "center" }}
-        >
-          <div style={{ width: 56, height: 56, borderRadius: "50%", background: "rgba(239,68,68,0.1)", display: "flex", alignItems: "center", justifyContent: "center", margin: "0 auto 16px" }}>
-            <svg viewBox="0 0 24 24" fill="none" style={{ width: 28, height: 28, color: "#f87171" }}>
-              <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2" />
-              <line x1="12" y1="8" x2="12" y2="12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-              <line x1="12" y1="16" x2="12.01" y2="16" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-            </svg>
-          </div>
-          <h2 style={{ fontWeight: 700, fontSize: 18, color: "var(--color-text-primary)", margin: "0 0 8px" }}>Verification Failed</h2>
-          <p style={{ fontSize: 14, color: "var(--color-text-secondary)" }}>{error}</p>
-        </motion.div>
-      ) : certData && (
-        <motion.div
-          initial={{ opacity: 0, scale: 0.95 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className="card"
-          style={{ maxWidth: 460, width: "100%" }}
-        >
-          {/* Icon */}
-          <div style={{ display: "flex", justifyContent: "center", marginBottom: 20 }}>
-            <div style={{ width: 72, height: 72, borderRadius: "50%", background: "var(--color-brand-light)", border: "2px solid var(--color-brand)", display: "flex", alignItems: "center", justifyContent: "center" }}>
-              <svg viewBox="0 0 24 24" fill="none" style={{ width: 36, height: 36, color: "var(--color-brand)" }}>
-                <circle cx="12" cy="8" r="6" stroke="currentColor" strokeWidth="2" />
-                <path d="M15.477 12.89L17 22l-5-3-5 3 1.523-9.11" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </div>
-          </div>
+        <section className={`rounded-2xl border p-4 ${status.tone}`}>
+          <p className="text-sm font-bold">{cred.status === 'verified_on_chain' ? '✓ ' : cred.status === 'revoked' ? '✗ ' : ''}{status.label}</p>
+          <p className="mt-1 text-xs opacity-90">{status.detail}</p>
+          {cred.revokedAt && <p className="mt-1 text-xs">Revoked on {fmtDate(cred.revokedAt)}.</p>}
+        </section>
 
-          <div style={{ textAlign: "center", marginBottom: 24 }}>
-            <p style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em", color: "var(--color-success)", marginBottom: 6 }}>
-              ✓ Valid Credential
-            </p>
-            <h2 style={{ fontSize: 22, fontWeight: 700, color: "var(--color-text-primary)", margin: "0 0 4px" }}>
-              {certData.title || "Learning Badge"}
-            </h2>
-            <p style={{ fontSize: 15, color: "var(--color-text-secondary)" }}>{certData.skill || "General"}</p>
-          </div>
+        <section className="rounded-2xl border border-[#252B36] bg-[#151922] p-5">
+          <h2 className="mb-2 text-xs font-bold uppercase tracking-widest text-[#8A90A0]">Credential</h2>
+          <dl>
+            <Row label="Score">{cred.score != null ? `${cred.score}%` : '—'}</Row>
+            <Row label="Issued">{fmtDate(cred.issuedAt)}</Row>
+            {cred.mintedAt && <Row label="Minted">{fmtDate(cred.mintedAt)}</Row>}
+            <Row label="Holder wallet">{cred.holderWallet ? <span className="font-mono">{cred.holderWallet}</span> : 'Not linked to a wallet'}</Row>
+          </dl>
+        </section>
 
-          <div className="divider" />
+        <section className="rounded-2xl border border-[#252B36] bg-[#151922] p-5">
+          <h2 className="mb-2 text-xs font-bold uppercase tracking-widest text-[#8A90A0]">Evidence</h2>
+          <dl>
+            {quiz ? (
+              <Row label="Knowledge check">
+                {quiz.score}% on {quiz.questionCount} questions, {fmtDate(quiz.takenAt)}
+                {quiz.serverGraded ? ' · graded on the server' : ' · legacy attempt'}
+              </Row>
+            ) : (
+              <Row label="Knowledge check">No assessment record attached</Row>
+            )}
+            {repo && (
+              <Row label="Practical project">
+                <a href={repo.url} target="_blank" rel="noopener noreferrer nofollow" className="text-[#9F8BFF] underline">{repo.url.replace(/^https:\/\/github\.com\//, '')}</a>
+                {repo.commitSha && (
+                  <>
+                    {' at '}
+                    <a href={`${repo.url}/tree/${repo.commitSha}`} target="_blank" rel="noopener noreferrer nofollow" className="font-mono text-[#9F8BFF] underline">{repo.commitSha.slice(0, 7)}</a>
+                  </>
+                )}
+                {` · ${repo.score}% · ${fmtDate(repo.assessedAt)}`}
+              </Row>
+            )}
+          </dl>
+        </section>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-            <div style={{ background: "rgba(255,255,255,0.03)", border: "1px solid var(--color-border)", borderRadius: 8, padding: "12px 16px" }}>
-              <p style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--color-text-muted)", marginBottom: 4 }}>Score</p>
-              <p style={{ fontSize: 22, fontWeight: 700, color: "var(--color-text-primary)" }}>{certData.score ?? "—"}%</p>
-            </div>
-            <div style={{ background: "rgba(255,255,255,0.03)", border: "1px solid var(--color-border)", borderRadius: 8, padding: "12px 16px" }}>
-              <p style={{ fontSize: 11, textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--color-text-muted)", marginBottom: 4 }}>Issued</p>
-              <p style={{ fontSize: 14, fontWeight: 600, color: "var(--color-text-primary)", paddingTop: 4 }}>
-                {certData.mintedAt ? new Date(certData.mintedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "—"}
+        {chain.mintStatus !== 'none' && (
+          <section className="rounded-2xl border border-[#252B36] bg-[#151922] p-5">
+            <h2 className="mb-2 text-xs font-bold uppercase tracking-widest text-[#8A90A0]">On-chain record</h2>
+            <dl>
+              <Row label="Network">{chain.chainName ?? '—'}</Row>
+              <Row label="Contract">{chain.contractAddress ? <span className="font-mono">{chain.contractAddress}</span> : '—'}</Row>
+              <Row label="Token ID">
+                {chain.tokenId ? (chain.tokenUrl ? <a href={chain.tokenUrl} target="_blank" rel="noopener noreferrer" className="text-[#9F8BFF] underline">#{chain.tokenId}</a> : `#${chain.tokenId}`) : 'Pending'}
+              </Row>
+              <Row label="Transaction">
+                {chain.txHash ? (chain.explorerUrl ? <a href={chain.explorerUrl} target="_blank" rel="noopener noreferrer" className="font-mono text-[#9F8BFF] underline">{chain.txHash.slice(0, 18)}…</a> : <span className="font-mono">{chain.txHash}</span>) : '—'}
+              </Row>
+              {chain.metadataUri && (
+                <Row label="Metadata">
+                  {metadataLink ? <a href={metadataLink} target="_blank" rel="noopener noreferrer" className="text-[#9F8BFF] underline">Open JSON</a> : 'Embedded in the token'}
+                </Row>
+              )}
+              {chain.credentialHash && (
+                <Row label="Credential hash">
+                  <span className="font-mono text-xs">{chain.credentialHash}</span>
+                </Row>
+              )}
+              {chain.onChainCheck.checked && (
+                <Row label="Live check">
+                  {chain.onChainCheck.owned ? 'Token held by the wallet above' : 'Token not held by the wallet above'}
+                  {' · '}
+                  {chain.onChainCheck.uriMatches ? 'metadata matches' : 'metadata does not match'}
+                </Row>
+              )}
+            </dl>
+            {chain.credentialHash && (
+              <p className="mt-3 text-[11px] text-[#8A90A0]">
+                The credential hash is the keccak-256 of the canonical credential JSON in the token metadata. Recompute it from the metadata to confirm the document was not altered.
               </p>
-            </div>
-          </div>
-        </motion.div>
-      )}
-    </div>
+            )}
+          </section>
+        )}
+
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <CopyButton />
+          <a href={`/api/credentials/${cred.id}`} className="text-xs text-[#A2A8B5] underline">Raw JSON</a>
+        </div>
+      </div>
+    </main>
   );
 }

@@ -1,5 +1,5 @@
 'use client';
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { useWallet } from '@/hooks/useWallet';
 import { WalletButton, WalletBadge } from '@/components/wallet/WalletButton';
 import AssessmentResult from '@/components/AssessmentResult';
@@ -8,11 +8,17 @@ interface TheoryQ {
   id: string;
   question: string;
   options: string[];
-  correctIndex: number;
-  explanation: string;
   difficulty?: string;
   concept?: string;
-  chunkLabel?: string;
+}
+
+interface MintState {
+  mintStatus: 'none' | 'pending' | 'submitted' | 'minted' | 'failed';
+  mintError?: string | null;
+  txHash?: string | null;
+  tokenId?: string | null;
+  explorerUrl?: string | null;
+  verifyUrl?: string;
 }
 interface Assignment {
   title: string; description: string; track: string; requirements: string[]; checkpoints: string[]; hint: string; starterIdea: string; sandboxHint: string;
@@ -33,6 +39,7 @@ export function QuizView({ sourceId, workspaceId }: { sourceId: string; workspac
   const [assignment, setAssignment] = useState<Assignment|null>(null);
   const [answers, setAnswers] = useState<Record<string, number>>({});
   const [honorAccepted, setHonorAccepted] = useState(false);
+  const [quizId, setQuizId] = useState<string | null>(null);
   const [assignmentPassed, setAssignmentPassed] = useState<boolean|undefined>(undefined);
   const [result, setResult] = useState<any>(null);
   const [error, setError] = useState<string|null>(null);
@@ -40,10 +47,12 @@ export function QuizView({ sourceId, workspaceId }: { sourceId: string; workspac
   const [showExplanations, setShowExplanations] = useState(false);
 
   // wallet via shared hook (replaces local MetaMask logic)
-  const { walletAddress, connecting: walletConnecting } = useWallet();
+  const { walletAddress, linkedWallet, walletVerified, linking, linkWallet, error: walletError } = useWallet();
   const [minting, setMinting] = useState(false);
   const [mintError, setMintError] = useState<string | null>(null);
-  const [mintSuccess, setMintSuccess] = useState<{ txHash: string; explorerUrl: string } | null>(null);
+  const [mintState, setMintState] = useState<MintState | null>(null);
+  const pollRef = useRef<number | null>(null);
+  useEffect(() => () => { if (pollRef.current) window.clearTimeout(pollRef.current); }, []);
 
   // ── GitHub auto-reader state ──────────────────────────────────────
   const [repoUrl, setRepoUrl] = useState('');
@@ -53,7 +62,6 @@ export function QuizView({ sourceId, workspaceId }: { sourceId: string; workspac
   const [scanError, setScanError] = useState<string|null>(null);
   const [myRepos, setMyRepos] = useState<{name:string, fullName:string, url:string, private:boolean}[]>([]);
   const [loadingRepos, setLoadingRepos] = useState(false);
-  const [showManualOverride, setShowManualOverride] = useState(false);
 
   const loadMyRepos = async () => {
     setLoadingRepos(true);
@@ -67,14 +75,14 @@ export function QuizView({ sourceId, workspaceId }: { sourceId: string; workspac
   };
 
   const startScan = useCallback(async () => {
-    if (!repoUrl.trim() || !assignment) { setScanError('Enter a GitHub repo URL (https://github.com/owner/repo)'); return; }
+    if (!repoUrl.trim() || !assignment || !quizId) { setScanError('Enter a GitHub repo URL (https://github.com/owner/repo)'); return; }
     if (!/^https:\/\/github\.com\/[^\/]+\/[^\/]+/.test(repoUrl.trim())) { setScanError('Invalid GitHub URL — use https://github.com/owner/repo'); return; }
     setScanState('scanning'); setScanError(null); setScanEvents([]); setScanResult(null); setAssignmentPassed(undefined);
     try {
       const res = await fetch('/api/assess-repo/stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ repoUrl: repoUrl.trim(), assignment: { title: assignment.title, requirements: assignment.requirements, checkpoints: assignment.checkpoints } }),
+        body: JSON.stringify({ repoUrl: repoUrl.trim().replace(/\/+$/, ''), quizId }),
       });
       if (!res.ok || !res.body) {
         const err = await res.json().catch(()=>({error:'Scan failed to start'}));
@@ -112,7 +120,7 @@ export function QuizView({ sourceId, workspaceId }: { sourceId: string; workspac
       setScanError(e?.message || 'Scan failed');
       setScanState('error');
     }
-  }, [repoUrl, assignment]);
+  }, [repoUrl, assignment, quizId]);
 
   const resetScan = () => {
     setScanState('idle'); setScanEvents([]); setScanResult(null); setScanError(null); setAssignmentPassed(undefined);
@@ -128,7 +136,9 @@ export function QuizView({ sourceId, workspaceId }: { sourceId: string; workspac
       });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || 'Generate failed');
+      setQuizId(d.quizId || null);
       setQuestions(d.theoryQuiz || []); setAssignment(d.assignment || null);
+      setResult(null); setMintState(null); setMintError(null);
       setTopic(d.topic || ''); setIsCoding(!!d.isCodingTopic);
       setHonor(d.honorPledge || ''); setProctor(d.proctoringNotice || '');
       setAnswers({}); setCurrentQ(0); setAssignmentPassed(undefined);
@@ -141,21 +151,20 @@ export function QuizView({ sourceId, workspaceId }: { sourceId: string; workspac
 
   const submit = async () => {
     if (!honorAccepted) { setError('You must accept the honor pledge to submit.'); return; }
-    if (isCoding && assignment && scanState !== 'done' && assignmentPassed === undefined) {
-      setError('For coding topics: verify your GitHub repo with Auto Reader (or use manual override) before submitting.');
-      return;
-    }
+    if (!quizId) { setError('Generate a quiz first.'); return; }
     setPhase('submitting'); setError(null);
     try {
-      const qs = questions.map(q => ({ id: q.id, question: q.question, options: q.options, correctIndex: q.correctIndex, explanation: q.explanation }));
-      const ans = questions.map(q => answers[q.id] ?? -1);
-      const payload: any = { sourceId, topic, questions: qs, answers: ans, honorAccepted: true };
-      if (isCoding && typeof assignmentPassed === 'boolean') payload.assignmentPassed = assignmentPassed;
-      const r = await fetch('/api/quiz/submit', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      const ans: Record<string, number> = {};
+      for (const q of questions) ans[q.id] = answers[q.id] ?? -1;
+      const r = await fetch('/api/quiz/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ quizId, answers: ans, honorAccepted: true }),
+      });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || 'Submit failed');
       setResult(d);
-      setMintSuccess(null);
+      setMintState(d.badge ? { mintStatus: d.badge.mintStatus || 'none' } : null);
       setMintError(null);
       setPhase('result');
     } catch (e) {
@@ -163,19 +172,37 @@ export function QuizView({ sourceId, workspaceId }: { sourceId: string; workspac
     }
   };
 
+  const pollMint = useCallback((badgeId: string, startedAt: number) => {
+    pollRef.current = window.setTimeout(async () => {
+      try {
+        const r = await fetch(`/api/badges/${badgeId}/mint`, { cache: 'no-store' });
+        const d = await r.json();
+        if (r.ok) {
+          setMintState(d);
+          if (d.mintStatus === 'submitted' && Date.now() - startedAt < 3 * 60_000) pollMint(badgeId, startedAt);
+          if (d.mintStatus === 'failed') setMintError(d.mintError || 'Mint failed. You can retry.');
+          return;
+        }
+      } catch {}
+      if (Date.now() - startedAt < 3 * 60_000) pollMint(badgeId, startedAt);
+    }, 4000);
+  }, []);
+
   const mint = async () => {
-    if (!result?.certificateEligible) return;
-    if (!walletAddress || !/^0x[a-fA-F0-9]{40}$/.test(walletAddress)) {
-      setMintError('Connect your MetaMask wallet first.');
+    const badgeId = result?.badge?.id;
+    if (!result?.certificateEligible || !badgeId) return;
+    if (!walletVerified || !linkedWallet) {
+      setMintError('Verify your wallet first (one signature, no gas).');
       return;
     }
     try {
       setMinting(true);
       setMintError(null);
-      const r = await fetch('/api/mint-nft', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ walletAddress, topic: topic || 'Certification', score: result.finalScore, resourceUrl: sourceId }) });
+      const r = await fetch(`/api/badges/${badgeId}/mint`, { method: 'POST' });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || 'Mint failed');
-      setMintSuccess({ txHash: d.txHash, explorerUrl: d.explorerUrl || `https://sepolia.etherscan.io/tx/${d.txHash}` });
+      setMintState(d);
+      pollMint(badgeId, Date.now());
     } catch (e) {
       setMintError(e instanceof Error ? e.message : 'Mint failed');
     } finally {
@@ -186,6 +213,8 @@ export function QuizView({ sourceId, workspaceId }: { sourceId: string; workspac
   const allAnswered = questions.length>0 && questions.every(q => typeof answers[q.id]==='number' && answers[q.id]>=0);
   const answeredCount = Object.keys(answers).length;
   const hasMetaMask = typeof window !== 'undefined' && !!(window as unknown as { ethereum?: unknown }).ethereum;
+  const mintStatus = mintState?.mintStatus ?? 'none';
+  const walletReady = Boolean(walletVerified && linkedWallet);
 
   if (phase==='generating') return (
     <div className="flex flex-col items-center justify-center py-16 gap-3">
@@ -198,7 +227,7 @@ export function QuizView({ sourceId, workspaceId }: { sourceId: string; workspac
     <div className="max-w-3xl space-y-4">
       <div className="flex items-center justify-between">
         <WalletBadge />
-        <span className="text-[11px] text-[#6b7280] hidden sm:inline">Wallet needed to mint certificate • Sepolia</span>
+        <span className="text-[11px] text-[#6b7280] hidden sm:inline">A verified wallet is needed to mint the certificate</span>
       </div>
       <div className="bg-[#151922] rounded-[20px] border border-[#252B36] p-8 text-center">
         <div className="text-2xl mb-2">🎓</div>
@@ -225,7 +254,7 @@ export function QuizView({ sourceId, workspaceId }: { sourceId: string; workspac
         <p className="text-sm text-[#E8E8EA] leading-relaxed">{honor}</p>
         <p className="text-[11px] text-[#A2A8B5] mt-2">{proctor}</p>
         <div className="mt-3 p-2.5 rounded-[10px] bg-[#0F1115] border border-[#252B36]">
-          <p className="text-[11px] text-[#A2A8B5]"><b>System:</b> This exam is proctored by prompt — AI must not reveal answers; hints only. Copy-paste and external AI are not allowed. Submission is recorded on-chain.</p>
+          <p className="text-[11px] text-[#A2A8B5]"><b>System:</b> This exam is proctored by prompt — AI must not reveal answers; hints only. Copy-paste and external AI are not allowed. Answers are graded on the server and each quiz can be submitted once.</p>
         </div>
         <label className="flex items-center gap-2 mt-4 text-xs font-semibold text-white cursor-pointer">
           <input type="checkbox" checked={honorAccepted} onChange={e=>setHonorAccepted(e.target.checked)} /> I accept the honor pledge and will not cheat.
@@ -252,88 +281,70 @@ export function QuizView({ sourceId, workspaceId }: { sourceId: string; workspac
         <p className="text-xs text-[#A2A8B5] mt-1">Theory {result.theoryScore}% · {result.correct}/{result.total} · {result.assignmentGate !== 'not_required' ? `Assignment: ${result.assignmentGate}` : ''} · Threshold 80%</p>
         <p className="text-xs text-[#C5C9D3] mt-2">{result.message}</p>
 
-        {result.certificateEligible && (
+        {result.certificateEligible && result.badge && (
           <div className="mt-5 text-left">
-            {mintSuccess ? (
-              <a
-                href={mintSuccess.explorerUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex items-center gap-3 rounded-[12px] border border-emerald-500/25 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-400 hover:bg-emerald-500/15 transition"
-              >
-                <span className="grid h-7 w-7 place-items-center rounded-full bg-emerald-500 text-white text-sm">✓</span>
-                <span className="flex-1">
-                  <span className="block font-bold">NFT minted!</span>
-                  <span className="font-mono text-[11px] opacity-80">{mintSuccess.txHash.slice(0, 18)}… view on Etherscan →</span>
-                </span>
-              </a>
-            ) : walletAddress ? (
-              <div className="rounded-[16px] border border-[#252B36] bg-[#151922] p-4 space-y-3">
-                <div className="flex items-center justify-between">
-                  <p className="text-[11px] font-extrabold uppercase tracking-widest text-[#10b981]">Wallet linked — ready to mint</p>
-                  <WalletBadge />
+            {mintStatus === 'minted' ? (
+              <div className="rounded-[12px] border border-emerald-500/25 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-400 space-y-1">
+                <p className="font-bold">✓ Credential minted{mintState?.tokenId ? ` · token #${mintState.tokenId}` : ''}</p>
+                <div className="flex flex-wrap gap-3">
+                  {mintState?.explorerUrl && <a href={mintState.explorerUrl} target="_blank" rel="noopener noreferrer" className="underline">View transaction →</a>}
+                  <a href={`/verify/${result.badge.id}`} className="underline">Public verification page →</a>
                 </div>
-                <div className="flex items-center gap-2 rounded-[10px] border border-emerald-500/20 bg-emerald-500/10 px-3 py-2.5">
-                  <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(16,185,129,0.7)] shrink-0" />
-                  <span className="font-mono text-xs text-white flex-1 truncate" title={walletAddress}>{walletAddress}</span>
-                  <span className="shrink-0 rounded-full border border-white/10 bg-white/5 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white/60">Sepolia</span>
-                  <button
-                    onClick={() => navigator.clipboard?.writeText(walletAddress)}
-                    className="shrink-0 text-[11px] px-2 py-1 rounded-full bg-white/10 text-white hover:bg-white/20 transition"
-                  >
-                    Copy
-                  </button>
-                </div>
-                {mintError && <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-[8px] px-3 py-2">{mintError}</p>}
-                <button
-                  onClick={mint}
-                  disabled={minting}
-                  className="w-full px-5 py-2.5 rounded-[12px] bg-[#10b981] text-white text-xs font-bold disabled:opacity-50 flex items-center justify-center gap-2"
-                >
-                  {minting ? (
-                    <>
-                      <span className="w-3.5 h-3.5 rounded-full border-2 border-white/30 border-t-white animate-spin" />
-                      Minting on Sepolia…
-                    </>
-                  ) : (
-                    <>⛓ Mint Blockchain Certificate</>
-                  )}
-                </button>
+              </div>
+            ) : mintStatus === 'pending' || mintStatus === 'submitted' ? (
+              <div className="rounded-[12px] border border-[#7C5CFF]/30 bg-[#1e1a2e] px-4 py-3 text-xs text-[#C5C9D3] space-y-1">
+                <p className="font-bold text-white flex items-center gap-2"><span className="w-3.5 h-3.5 rounded-full border-2 border-white/30 border-t-white animate-spin" /> Transaction submitted — waiting for confirmation…</p>
+                {mintState?.explorerUrl && <a href={mintState.explorerUrl} target="_blank" rel="noopener noreferrer" className="underline text-[#A2A8B5]">Track on block explorer →</a>}
+                <p className="text-[11px] text-[#6B7280]">You can leave this page — the status also appears in your Passport.</p>
               </div>
             ) : (
-              <div className="rounded-[16px] border border-[#7C5CFF]/30 bg-[#1e1a2e] p-4 space-y-3">
-                <div className="flex items-start gap-3">
-                  <div className="h-9 w-9 rounded-[10px] bg-[#F6851B]/15 border border-[#F6851B]/20 grid place-items-center shrink-0">
-                    <svg viewBox="0 0 40 40" fill="none" className="w-6 h-6">
-                      <path d="M31.9 8L22.1 15.2l1.8-4.2L31.9 8z" fill="#E2761B" stroke="#E2761B" strokeLinecap="round" strokeLinejoin="round"/>
-                      <path d="M8.1 8l9.7 7.3-1.7-4.3L8.1 8z" fill="#E4761B" stroke="#E4761B" strokeLinecap="round" strokeLinejoin="round"/>
-                      <path d="M28.5 26.5l-2.6 4 5.6 1.5 1.6-5.4-4.6-.1z" fill="#E4761B" stroke="#E4761B" strokeLinecap="round" strokeLinejoin="round"/>
-                    </svg>
-                  </div>
-                  <div className="flex-1">
-                    <p className="text-sm font-bold text-white">Link your MetaMask wallet</p>
-                    <p className="text-xs text-[#A2A8B5] leading-relaxed mt-1">Connect MetaMask to mint your Proof of Learning NFT on Sepolia. Available from TopBar • Sidebar • Dashboard • Homepage.</p>
-                  </div>
+              <div className="rounded-[16px] border border-[#252B36] bg-[#151922] p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <p className="text-[11px] font-extrabold uppercase tracking-widest text-[#10b981]">Your certificate is ready to mint</p>
+                  <WalletBadge />
                 </div>
-                {!hasMetaMask && (
-                  <div className="rounded-[10px] border border-amber-500/20 bg-amber-500/10 px-3 py-2.5 flex items-center justify-between gap-3">
-                    <p className="text-xs text-amber-200/90">MetaMask not detected.</p>
-                    <a href="https://metamask.io/download/" target="_blank" rel="noopener noreferrer" className="shrink-0 px-3 py-1.5 rounded-full bg-amber-500 text-white text-xs font-bold">Install →</a>
+                {walletReady ? (
+                  <div className="flex items-center gap-2 rounded-[10px] border border-emerald-500/20 bg-emerald-500/10 px-3 py-2.5">
+                    <span className="h-2 w-2 rounded-full bg-emerald-400 shrink-0" />
+                    <span className="font-mono text-xs text-white flex-1 truncate" title={linkedWallet ?? ''}>Verified wallet {truncateAddr(linkedWallet ?? '')}</span>
+                  </div>
+                ) : walletAddress ? (
+                  <div className="rounded-[10px] border border-amber-500/20 bg-amber-500/10 px-3 py-2.5 space-y-2">
+                    <p className="text-xs text-amber-200/90">Prove you own {truncateAddr(walletAddress)} by signing a message. It costs no gas.</p>
+                    <button onClick={() => { void linkWallet(); }} disabled={linking} className="px-3 py-1.5 rounded-full bg-amber-500 text-white text-xs font-bold disabled:opacity-50">
+                      {linking ? 'Waiting for signature…' : 'Verify wallet'}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    {!hasMetaMask && (
+                      <div className="rounded-[10px] border border-amber-500/20 bg-amber-500/10 px-3 py-2.5 flex items-center justify-between gap-3">
+                        <p className="text-xs text-amber-200/90">No browser wallet detected.</p>
+                        <a href="https://metamask.io/download/" target="_blank" rel="noopener noreferrer" className="shrink-0 px-3 py-1.5 rounded-full bg-amber-500 text-white text-xs font-bold">Install MetaMask →</a>
+                      </div>
+                    )}
+                    <WalletButton variant="card" labelConnect="Connect wallet" />
                   </div>
                 )}
-                {mintError && <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-[8px] px-3 py-2">{mintError}</p>}
-                <WalletButton variant="card" labelConnect="🦊 Connect MetaMask" />
-                <p className="text-[11px] text-center text-[#6B7280]">You can also connect from the homepage header, dashboard, or top navigation.</p>
+                {(mintError || walletError) && <p className="text-xs text-red-400 bg-red-500/10 border border-red-500/20 rounded-[8px] px-3 py-2">{mintError || walletError}</p>}
+                <button
+                  onClick={mint}
+                  disabled={minting || !walletReady}
+                  className="w-full px-5 py-2.5 rounded-[12px] bg-[#10b981] text-white text-xs font-bold disabled:opacity-50 flex items-center justify-center gap-2"
+                >
+                  {minting ? (<><span className="w-3.5 h-3.5 rounded-full border-2 border-white/30 border-t-white animate-spin" /> Submitting…</>) : mintStatus === 'failed' ? 'Retry mint' : 'Mint on-chain credential'}
+                </button>
+                <p className="text-[11px] text-[#6B7280]">LearnLoop pays the gas. The credential is soulbound (non-transferable) and links to a public verification page.</p>
               </div>
             )}
           </div>
         )}
 
         <div className="flex gap-2 justify-center mt-4 flex-wrap">
-          {!result.certificateEligible && mintSuccess === null && (
-            <span className="text-[11px] text-[#A2A8B5]">Score ≥80% required to mint</span>
+          {!result.certificateEligible && (
+            <span className="text-[11px] text-[#A2A8B5]">Score ≥80% required for a certificate</span>
           )}
-          <button onClick={()=>{setPhase('pledge'); setAnswers({}); setResult(null); setMintSuccess(null); setMintError(null);}} className="px-4 py-2 rounded-[10px] bg-[#151922] border border-[#252B36] text-xs font-bold text-white">Retry Quiz</button>
+          <button onClick={() => { void generate(); }} className="px-4 py-2 rounded-[10px] bg-[#151922] border border-[#252B36] text-xs font-bold text-white">Take a new quiz</button>
         </div>
       </div>
       <div className="bg-[#151922] rounded-[16px] border border-[#252B36] p-3">
@@ -345,7 +356,8 @@ export function QuizView({ sourceId, workspaceId }: { sourceId: string; workspac
           {result.results?.map((r:any, i:number)=>(
             <div key={i} className={`p-3 rounded-[12px] border ${r.isCorrect?'bg-[#10b981]/10 border-[#10b981]/20':'bg-[#f59e0b]/10 border-[#f59e0b]/20'}`}>
               <p className="text-xs font-semibold text-white mb-1">{i+1}. {r.question}</p>
-              <p className="text-[11px] text-[#A2A8B5]">Your: {r.userAnswer>=0? r.userAnswer : '—'} · Correct: {r.correctIndex} {r.isCorrect?'✓':'✗'}</p>
+              <p className="text-[11px] text-[#A2A8B5]">Your answer: {r.userAnswer>=0 ? (r.options?.[r.userAnswer] ?? '—') : '—'} {r.isCorrect?'✓':'✗'}</p>
+              {!r.isCorrect && <p className="text-[11px] text-emerald-300">Correct: {r.options?.[r.correctIndex] ?? '—'}</p>}
               {showExplanations && <p className="text-[11px] text-[#C5C9D3] mt-1">{r.explanation}</p>}
             </div>
           ))}
@@ -404,9 +416,9 @@ export function QuizView({ sourceId, workspaceId }: { sourceId: string; workspac
             <div className="flex items-center gap-2">
               <span className="text-sm">🤖</span>
               <p className="text-xs font-bold text-white">Auto GitHub Reader — Verify assignment</p>
-              <span className="ml-auto text-[10px] px-2 py-0.5 rounded-full bg-[#7C5CFF]/15 text-[#7C5CFF] border border-[#7C5CFF]/20">Powered by fetchRepoFiles</span>
+              
             </div>
-            <p className="text-[11px] text-[#A2A8B5]">Paste your repo URL. We auto-fetch up to 20 code files, run security checks (.env, .gitignore, README), then AI grades against requirements.</p>
+            <p className="text-[11px] text-[#A2A8B5]">Paste your repo URL. We read the latest commit on the default branch, run security and keyword checks, then grade against the requirements. The result is pinned to that commit.</p>
             <div className="flex gap-2">
               <input
                 value={repoUrl}
@@ -423,7 +435,7 @@ export function QuizView({ sourceId, workspaceId }: { sourceId: string; workspac
                 {loadingRepos ? 'Loading…' : '↻ Load my GitHub repos'}
               </button>
               {scanState!=='idle' && <button onClick={resetScan} className="text-[11px] px-2.5 py-1 rounded-full bg-[#0F1115] border border-[#252B36] text-[#A2A8B5]">Reset</button>}
-              <a href="/api/auth/github" className="text-[11px] px-2.5 py-1 rounded-full bg-[#0F1115] border border-[#252B36] text-[#A2A8B5] hover:text-white">Connect GitHub →</a>
+              <button type="button" onClick={() => { window.location.href = `/api/auth/github?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`; }} className="text-[11px] px-2.5 py-1 rounded-full bg-[#0F1115] border border-[#252B36] text-[#A2A8B5] hover:text-white">Connect GitHub →</button>
             </div>
             {myRepos.length>0 && (
               <div className="flex flex-wrap gap-1.5 max-h-20 overflow-auto">
@@ -439,6 +451,8 @@ export function QuizView({ sourceId, workspaceId }: { sourceId: string; workspac
                   <div key={i} className="text-[11px] text-[#A2A8B5] flex items-center gap-1.5">
                     {ev.type==='init' && <span>📦 Repo {ev.repoOwner}/{ev.repoName}</span>}
                     {ev.type==='tree_start' && <span>🌳 Fetching file tree…</span>}
+                    {ev.type==='commit' && <span>🔖 {ev.branch} @ <span className="font-mono">{String(ev.sha).slice(0,7)}</span></span>}
+                    {ev.type==='deterministic' && <span>🔎 Keyword checks: {ev.checks?.filter((c:any)=>c.status==='found').length ?? 0} found, {ev.checks?.filter((c:any)=>c.status==='missing').length ?? 0} missing</span>}
                     {ev.type==='file_found' && <span className="text-[#6b7280]">📄 {ev.path} <span className="opacity-60">({ev.size}b)</span></span>}
                     {ev.type==='security_start' && <span>🔒 Security scan…</span>}
                     {ev.type==='security_check' && <span className={ev.status==='pass'?'text-emerald-400':ev.status==='fail'?'text-red-400':'text-amber-400'}>{ev.status==='pass'?'✓':ev.status==='fail'?'✗':'⚠'} {ev.check}: {ev.message}</span>}
@@ -458,19 +472,6 @@ export function QuizView({ sourceId, workspaceId }: { sourceId: string; workspac
                 <AssessmentResult result={scanResult} />
               </div>
             )}
-            {/* manual override */}
-            <div className="pt-2 border-t border-[#252B36]/50">
-              <button onClick={()=>setShowManualOverride(v=>!v)} className="text-[11px] text-[#6b7280] hover:text-[#A2A8B5] underline underline-offset-2">
-                {showManualOverride ? 'Hide manual override' : 'Manual override (no GitHub?)'}
-              </button>
-              {showManualOverride && (
-                <div className="mt-2 flex items-center gap-2">
-                  <span className="text-[11px] text-[#A2A8B5]">Mark assignment:</span>
-                  <button onClick={()=>setAssignmentPassed(true)} className={`px-3 py-1 rounded-full text-xs font-bold border ${assignmentPassed===true?'bg-[#10b981] text-white border-[#10b981]':'bg-[#0F1115] text-[#A2A8B5] border-[#252B36]'}`}>I completed it ✓</button>
-                  <button onClick={()=>setAssignmentPassed(false)} className={`px-3 py-1 rounded-full text-xs font-bold border ${assignmentPassed===false?'bg-[#f59e0b] text-white border-[#f59e0b]':'bg-[#0F1115] text-[#A2A8B5] border-[#252B36]'}`}>Not yet</button>
-                </div>
-              )}
-            </div>
           </div>
         </div>
       )}
@@ -479,7 +480,6 @@ export function QuizView({ sourceId, workspaceId }: { sourceId: string; workspac
         <div className="bg-[#151922] rounded-[20px] border border-[#252B36] p-5">
           <div className="flex items-center justify-between mb-3">
             <span className="text-[10px] font-extrabold uppercase tracking-widest text-[#7C5CFF]">Q {currentQ+1} / {questions.length} · {q.difficulty} · {q.concept}</span>
-            {q.chunkLabel && <span className="text-[10px] text-[#555]">{q.chunkLabel}</span>}
           </div>
           <p className="text-sm font-semibold text-white leading-snug mb-4">{q.question}</p>
           <div className="space-y-2">
@@ -493,12 +493,12 @@ export function QuizView({ sourceId, workspaceId }: { sourceId: string; workspac
             <button onClick={()=>setCurrentQ(v=>Math.max(0,v-1))} disabled={currentQ===0} className="px-4 py-2 rounded-[10px] bg-[#0F1115] border border-[#252B36] text-xs font-bold text-[#A2A8B5] disabled:opacity-40">← Prev</button>
             <button onClick={()=>setCurrentQ(v=>Math.min(questions.length-1,v+1))} disabled={currentQ===questions.length-1} className="px-4 py-2 rounded-[10px] bg-[#0F1115] border border-[#252B36] text-xs font-bold text-[#A2A8B5] disabled:opacity-40">Next →</button>
             <div className="ml-auto flex gap-2">
-              <button onClick={submit} disabled={!allAnswered || !honorAccepted || phase==='submitting' || (isCoding && assignmentPassed===undefined)} title={isCoding && assignmentPassed===undefined ? 'Verify GitHub assignment first' : ''} className="px-6 py-2 rounded-[12px] bg-[#10b981] text-white text-xs font-bold disabled:opacity-40">Submit for Certificate {phase==='submitting' ? '…' : `(${answeredCount}/${questions.length})`}</button>
+              <button onClick={submit} disabled={!allAnswered || !honorAccepted || phase==='submitting' || scanState==='scanning'} title={isCoding && assignmentPassed!==true ? 'Without a passing repo check your score is capped below the certificate threshold' : ''} className="px-6 py-2 rounded-[12px] bg-[#10b981] text-white text-xs font-bold disabled:opacity-40">Submit for Certificate {phase==='submitting' ? '…' : `(${answeredCount}/${questions.length})`}</button>
             </div>
           </div>
-          {isCoding && assignmentPassed===undefined && <p className="text-[11px] text-amber-300 mt-2 text-center">⚠ Verify your assignment via GitHub Reader above before submitting.</p>}
+          {isCoding && assignmentPassed===undefined && <p className="text-[11px] text-amber-300 mt-2 text-center">⚠ Verify your assignment above first. Without a passing repo check the score is capped at 79% (no certificate).</p>}
           {isCoding && assignmentPassed===false && <p className="text-[11px] text-red-400 mt-2 text-center">Assignment not passed — you cannot mint until practical ≥70%. Fix and re-verify.</p>}
-          <p className="text-[10px] text-[#555] mt-2 text-center">Coursera-style: no copy-paste, options randomized, honor-bound. Wallet is also available from TopBar / Sidebar / Dashboard.</p>
+          <p className="text-[10px] text-[#555] mt-2 text-center">Answers are graded on the server. Options are shuffled per attempt; each quiz can be submitted once.</p>
         </div>
       )}
 
