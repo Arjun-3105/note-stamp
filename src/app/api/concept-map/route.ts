@@ -2,36 +2,57 @@ import { NextRequest, NextResponse } from "next/server";
 import { callAI, formatAIErrorResponse } from "@/lib/ai";
 import { parseAiJson } from "@/lib/json";
 import { getLocalTranscript, getLocalRoadmap, saveLocalRoadmap } from "@/lib/local-db";
-import { getSource } from "@/lib/db/sources";
+import { auth } from "@clerk/nextjs/server";
+import { z } from "zod";
 import { buildSourceCoverageContext } from "@/lib/source-chunks";
+import { verifySourceAccess } from "@/lib/auth/workspace";
+import { guardAI } from "@/lib/ai-guard";
 
+export const maxDuration = 90;
+
+/**
+ * POST /api/concept-map { sourceId, detailed? }
+ * Concept dependency map for a source the caller owns. Built from a
+ * whole-source coverage context and cached per source in Postgres.
+ */
 export async function POST(req: NextRequest) {
   try {
-    const { sourceId, detailed } = await req.json() as { sourceId?: string; detailed?: boolean };
+    const { userId } = await auth();
+    if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    if (!sourceId) {
+    const body = await req.json().catch(() => null) as { sourceId?: string; detailed?: boolean } | null;
+    const sourceId = body?.sourceId;
+    const detailed = Boolean(body?.detailed);
+    if (!sourceId || !z.string().uuid().safeParse(sourceId).success) {
       return NextResponse.json({ error: "Source ID is required" }, { status: 400 });
     }
 
-    const cachedRoadmap = await getLocalRoadmap(sourceId, !!detailed);
+    let source;
+    try {
+      source = await verifySourceAccess(sourceId, userId);
+    } catch {
+      return NextResponse.json({ error: "Source not found" }, { status: 404 });
+    }
+
+    const cachedRoadmap = await getLocalRoadmap(sourceId, detailed);
     if (cachedRoadmap) {
       return NextResponse.json(cachedRoadmap);
     }
 
-    let sourceContent = await buildSourceCoverageContext(sourceId);
+    const guard = await guardAI(userId, "generation");
+    if (!guard.ok) return guard.response;
+
+    let sourceContent = await buildSourceCoverageContext(sourceId, detailed ? 70000 : 45000);
     if (!sourceContent) {
       sourceContent = await getLocalTranscript(sourceId);
     }
-    
-    // Fallback to Appwrite summary
+
+    // Last resort: the ingest-time summary.
     if (!sourceContent) {
-      const source = await getSource(sourceId);
-      if (source) {
-        let meta: any = {};
-        try { meta = JSON.parse(source.metadata as unknown as string || '{}'); } catch {}
-        if (meta.summary) {
-          sourceContent = JSON.stringify(meta.summary);
-        }
+      let meta: { summary?: unknown } = {};
+      try { meta = JSON.parse(source.metadata as unknown as string || '{}'); } catch {}
+      if (meta.summary) {
+        sourceContent = JSON.stringify(meta.summary);
       }
     }
 
@@ -154,14 +175,15 @@ ${excerpt}
       userPrompt: prompt,
       jsonMode: true,
       tier: 'fast',
-      maxTokens: 4096,
+      maxTokens: detailed ? 8000 : 4096,
+      usage: { userId, route: 'concept-map' },
     });
     const data = parseAiJson<{ nodes: unknown[]; edges: unknown[] }>(result.content);
 
     // Validate and clean data (no hard limit - allow comprehensive graphs)
     if (Array.isArray(data.nodes)) {
       const validatedNodes = data.nodes.filter(n => typeof n === 'object' && n !== null && 'id' in n);
-      const keptIds = new Set(validatedNodes.map((n: any) => n.id));
+      const keptIds = new Set(validatedNodes.map(n => (n as { id: unknown }).id));
       data.nodes = validatedNodes;
       if (Array.isArray(data.edges)) {
         data.edges = (data.edges as Array<{ source: string; target: string }>).filter(
@@ -170,7 +192,7 @@ ${excerpt}
       }
     }
 
-    await saveLocalRoadmap(sourceId, data, !!detailed);
+    await saveLocalRoadmap(sourceId, data, detailed);
 
     return NextResponse.json(data);
   } catch (error) {

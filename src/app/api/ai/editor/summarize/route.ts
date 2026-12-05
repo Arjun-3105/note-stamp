@@ -1,47 +1,46 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
-import { callAI } from '@/lib/ai';
+import { z } from 'zod';
+import { callAI, formatAIErrorResponse } from '@/lib/ai';
+import { guardAI } from '@/lib/ai-guard';
 import { verifySourceAccess } from '@/lib/auth/workspace';
 
+const Body = z.object({
+  text: z.string().trim().min(1).max(6000),
+  sourceId: z.string().uuid(),
+});
+
+/** POST /api/ai/editor/summarize { text, sourceId } → { summary } */
 export async function POST(req: NextRequest) {
   try {
     const { userId } = await auth();
-    if (!userId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const { text, sourceId } = await req.json();
-    if (!text || !sourceId) {
-      return NextResponse.json(
-        { error: 'Text and sourceId required' },
-        { status: 400 }
-      );
-    }
+    const parsed = Body.safeParse(await req.json().catch(() => null));
+    if (!parsed.success) return NextResponse.json({ error: 'Text and sourceId required' }, { status: 400 });
+    const { text, sourceId } = parsed.data;
 
-    // Verify user has access to this source
     try {
       await verifySourceAccess(sourceId, userId);
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'Access denied';
-      return NextResponse.json({ error: errorMessage }, { status: 403 });
+    } catch {
+      return NextResponse.json({ error: 'Source not found' }, { status: 404 });
     }
 
-    const summary = await callAI({
+    const guard = await guardAI(userId, 'assistant');
+    if (!guard.ok) return guard.response;
+
+    const result = await callAI({
       systemPrompt: 'You are an expert educator. Summarize the provided text in 1-2 sentences, capturing the key concepts.',
       userPrompt: `Summarize this text:\n\n${text}`,
       tier: 'fast',
       maxTokens: 150,
+      usage: { userId, route: 'assistant/editor-summarize' },
     });
 
-    return NextResponse.json({
-      summary: summary.content,
-    });
+    return NextResponse.json({ summary: result.content });
   } catch (error) {
-    console.error('Summarize error:', error);
-    return NextResponse.json(
-      { error: 'Failed to summarize text' },
-      { status: 500 }
-    );
+    console.error('[ai/editor/summarize] error', error);
+    const { response, status } = formatAIErrorResponse(error, 'Failed to summarize text');
+    return NextResponse.json(response, { status });
   }
 }
-

@@ -1,145 +1,122 @@
-# Notestamp - AI Study Workspace + Learning Passport
+# Notestamp - AI Study Workspace + Verifiable Credentials
 
-Notestamp (formerly LearnLoop) is an AI study workspace. Import learning content from YouTube, PDFs, web pages or plain text, study it with generated notes, flashcards, concept maps, quizzes and practice problems, and earn on-chain credentials backed by real progress.
+Notestamp (formerly LearnLoop) turns YouTube videos, articles, PDFs and notes into a study workspace. It answers questions with citations that jump to the exact page or video moment, schedules flashcards with FSRS spaced repetition, tutors Socratically, and issues credentials backed by server-graded evidence.
 
 ---
 
 ## Features
 
-- **Multi-source import**
-  - YouTube transcripts, PDFs, article URLs and pasted text
-  - Content is chunked and paged so progress is tracked per chunk, page and topic
-
-- **Study workspace**
-  - Persistent workspaces with multiple sources each
-  - Block-based notes editor (BlockNote)
-  - AI flashcards with spaced repetition (FSRS), concept maps, prerequisite maps and roadmaps
-  - AI assistant panel with modes, hints, answer correction and problem upload
-
-- **Practice and assessment**
-  - Quiz generation and quiz analysis reports
-  - Practice problem generation and verification
-  - Math workspace: MathLive input, step-by-step verification, symbolic solving (Algebrite) and Desmos graphing
-  - Code sandbox with execution and tracing
-  - GitHub repo assessment, auto-read into quizzes, with checkpoint-level feedback
-
-- **Learning passport**
-  - Achievements passport with badges earned from progress
-  - ERC-721 skill credentials minted on-chain, metadata on IPFS via Pinata
-  - Public credential verification page (`/verify/[tokenId]`)
-  - Global MetaMask wallet connection
-
-- **Accounts and billing**
-  - Clerk authentication, synced to Supabase via webhook
-  - Stripe subscriptions (Pro and Certificate plans) with a billing portal
-  - Rate limiting via Upstash Redis
+- **Import from anywhere**
+  - **YouTube:** captions fetched through YouTube's InnerTube API, chapter-aware chunking, timestamps on every passage. Fallbacks: a transcript API, Gemini watching the video, or a pasted transcript. A video is never imported from its description alone.
+  - **Articles:** SSRF-safe fetching, Mozilla Readability with heading structure, code blocks and tables preserved, author/date/language metadata. PDF links, arXiv and GitHub files are handled. JS-heavy pages can fall back to ScrapeGraph or Jina Reader.
+  - **PDFs and pasted text**, with page-aware chunking.
+- **Grounded tutor**
+  - Hybrid retrieval: pgvector embeddings fused with Postgres full-text search.
+  - Numbered citations that open the cited page, passage or video timestamp.
+  - Multi-turn memory with a rolling summary; follow-ups are rewritten into standalone search queries.
+  - A learner model (missed quiz concepts, forgotten flashcards, mastery) shapes each answer.
+  - Explain or Socratic style; hint modes never hand over the final answer.
+  - Ask across every source in a workspace.
+- **Study guide per source:** overview, section summaries, key terms and suggested questions, built with map-reduce so long sources are covered end to end.
+- **Spaced repetition:** FSRS scheduling (ts-fsrs) with Again/Hard/Good/Easy, real interval previews, a daily due queue across all sources, streaks and a 7-day forecast. Cards cite real passages and are fact-checked against them before they are kept.
+- **Certification**
+  - Quizzes keep the answer key on the server, shuffle options, and can be submitted once.
+  - Coding topics require a repo assessment graded on the server (default branch, pinned commit, prompt-injection fencing).
+  - Credentials are minted as soulbound ERC-721 tokens to a wallet the learner proved they own, with Open Badges 3.0-style metadata. A public `/verify/<id>` page checks the chain live.
+- **Usage controls:** per-minute rate limits, monthly plan quotas from `usage_log`, bring-your-own-key exemption.
 
 ---
 
-## Tech Stack
+## Architecture
 
-- **Frontend:** Next.js 15 (App Router), React 18, TailwindCSS 4, Framer Motion, Mantine, BlockNote, Monaco, KaTeX, MathLive, React Flow, D3, Mermaid, Three.js
-- **Backend:** Next.js Route Handlers, Supabase (Postgres), Clerk, Stripe, Upstash Redis
-- **AI:** OpenRouter with tiered model routing and a direct Gemini fallback
-- **Blockchain:** Solidity (ERC-721, OpenZeppelin), Hardhat, Ethers.js v6, Pinata/IPFS
-- **Ingestion:** `youtube-transcript`, `pdf-parse`, Mozilla Readability + jsdom, optional ScrapeGraphAI
+```
+ingest route ─► extract (youtube.ts / article.ts / pdf-pages.ts)
+            ─► pipeline.ts: dedupe ─► source row ─► chunks + embeddings ─► Postgres
+            ─► after(): study-guide.ts (map-reduce) ─► source_artifacts
+
+tutor ─► guardAI ─► query rewrite ─► retrieval.ts (match_source_chunks RPC: vector + FTS, RRF)
+      ─► prompt with [n] passages + guide + learner model ─► NDJSON stream {meta, token, done}
+```
+
+All content lives in Postgres: `source_documents`, `source_chunks` (with `embedding vector(1536)` and a generated `fts` column), `source_pages`, `source_artifacts`, `user_progress`, `review_cards`, `review_logs`, `chat_messages`, `quizzes`, `repo_assessments`. Nothing is written to the local filesystem, so it works on serverless hosts.
+
+Key modules:
+
+| Path | What it does |
+|---|---|
+| `src/lib/ingestion/pipeline.ts` | The one ingestion path for every source type |
+| `src/lib/ingestion/youtube.ts`, `article.ts`, `safe-fetch.ts` | Extraction and SSRF-safe fetching |
+| `src/lib/retrieval.ts`, `src/lib/embeddings.ts` | Hybrid search and embedding providers |
+| `src/lib/ai.ts` | Model tiers, timeouts, retries, streaming, usage metering |
+| `src/lib/ai-guard.ts` | Rate limits and plan quotas |
+| `src/lib/assistant/` | Tutor context, prompts, conversation memory |
+| `src/lib/srs/` | FSRS scheduling and review queue |
+| `src/lib/credentials/` | Quiz grading, wallet proof, minting, verification |
 
 ---
 
 ## Getting Started
 
-### 1. Clone and install
+### 1. Install
 
 ```bash
-git clone https://github.com/Arjun-3105/note-stamp.git
-cd note-stamp
 npm install
 ```
 
-The repo includes an `.npmrc` with `legacy-peer-deps` to resolve BlockNote/Mantine peer dependency conflicts.
+The repo's `.npmrc` sets `legacy-peer-deps` for the BlockNote/Mantine peers.
 
-### 2. Environment variables
+### 2. Configure
 
-Copy `.env.example` to `.env` and fill in:
-
-| Area | Variables |
-|---|---|
-| Auth (Clerk) | `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `CLERK_WEBHOOK_SECRET` |
-| Database (Supabase) | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` |
-| AI | `OPENROUTER_API_KEY`, `OPENROUTER_MODEL_BUDGET`, `OPENROUTER_MODEL_FAST`, `OPENROUTER_MODEL_MID`, `OPENROUTER_MODEL_SMART`, `OPENROUTER_MODEL_FALLBACK`, `GEMINI_MODEL`, `GEMINI_API_KEY` (for the Gemini fallback) |
-| Billing (Stripe) | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRO_PRICE_ID`, `STRIPE_CERT_PRICE_ID`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` |
-| Blockchain | `RPC_URL`, `PRIVATE_KEY`, `NEXT_PUBLIC_CONTRACT_ADDRESS`, `NEXT_PUBLIC_EXPLORER_URL` |
-| IPFS (Pinata) | `PINATA_JWT`, `PINATA_API_KEY`, `PINATA_SECRET_KEY` |
-| GitHub | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` |
-| Rate limiting | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` |
-| App | `NEXT_PUBLIC_APP_URL` |
-| Optional | `SCRAPEGRAPH_API_KEY` (richer URL extraction) |
-
-> Note: `.env.example` lists `CONTRACT_ADDRESS`, but the mint route and passport page read `NEXT_PUBLIC_CONTRACT_ADDRESS`. Set the latter.
+Copy `.env.example` to `.env` and fill it in. Required: Clerk, `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` and `OPENROUTER_API_KEY`. Everything else is optional and documented inline. The server refuses the Supabase anon key.
 
 ### 3. Set up the database
 
-Run `scripts/setup-db.sql` in the Supabase SQL editor, then check that the tables exist:
+On a fresh project, run `scripts/setup-db.sql`, then every file in `supabase/migrations/` in filename order. On an existing project, run only the migrations. They are idempotent. They enable row-level security on every table; the app uses the service-role key, which bypasses it.
 
 ```bash
-npm run db:check
+npm run db:check                 # confirm the tables exist
+npm run db:migrate-local-data    # one-off: import an old ./data folder (use --dry-run first)
+npm run db:backfill-embeddings   # embed chunks that have no vector yet
 ```
 
-### 4. Deploy the contract (optional, needed for minting)
+### 4. Contract (only for minting)
+
+The server calls `mintSkillNFT(address,string)`, which both the original and the v2 contract provide, so an existing deployment keeps working. Deploy v2 for soulbound tokens, revocation and pausing:
 
 ```bash
 npx hardhat run scripts/deploy.js --network sepolia
 ```
 
-Copy the deployed address into `NEXT_PUBLIC_CONTRACT_ADDRESS`. An `amoy` (Polygon testnet) network is also configured in `hardhat.config.js`.
+Set `CONTRACT_ADDRESS`, `NEXT_PUBLIC_CONTRACT_ADDRESS`, `NEXT_PUBLIC_CHAIN_ID`, `RPC_URL` and `PRIVATE_KEY`. The minter key must hold `MINTER_ROLE` (v2) or be the owner (v1).
 
-### 5. Run locally
+### 5. Run
 
 ```bash
 npm run dev
+npm test          # unit tests (node:test via tsx)
+npm run typecheck
 ```
 
-Visit `http://localhost:3000`.
+---
+
+## Known limitations
+
+- **YouTube from datacenter IPs.** YouTube often blocks caption requests from cloud IPs. On Vercel, configure `SUPADATA_API_KEY` (or `TRANSCRIPT_API_URL`) and/or `GEMINI_API_KEY` so imports have a fallback. The paste-transcript option always works.
+- **Large PDFs.** Vercel caps request bodies at about 4.5 MB. Larger files need a direct-to-storage upload, which is not built yet.
+- **Embedding model changes.** Vectors from different models are not comparable. After changing `EMBEDDINGS_MODEL`, clear `source_chunks.embedding` and run the backfill.
+- **Rate limiting** is per-instance unless Upstash is configured.
+- **Older quiz attempts** made before server-side grading have no `quizId` and cannot back a mint.
+- The Python sandbox runs in the browser on the main thread, and math step checking does not yet handle equations with `=`.
 
 ---
 
-## Usage
+## Project structure
 
-1. Sign in, then create a workspace.
-2. Import a source (YouTube, PDF, URL or text) from `/import` or the workspace.
-3. Study in the learn view: notes, flashcards, concept maps, assistant, math whiteboard and code sandbox.
-4. Take quizzes and practice problems. Progress is tracked per chunk, page and topic.
-5. Optionally connect GitHub to have a repo assessed and turned into a quiz.
-6. Earn badges in your passport, connect MetaMask and mint a skill credential on-chain.
-
----
-
-## Project Structure
-
-- `src/app/(app)/` - signed-in pages: dashboard, import, workspace, passport, roadmap, profile, settings/billing
-- `src/app/(workspace)/learn/` - the study view for a workspace source
-- `src/app/(auth)/` - Clerk sign-in and sign-up
-- `src/app/verify/`, `src/app/profile/nft/` - public credential and NFT pages
-- `src/app/api/` - route handlers (ingest, ai, flashcards, concept-map, quiz, practice, math, sandbox, assess-repo, badges, mint-nft, stripe, webhooks, and more)
-- `src/components/` - UI components (assistant, editor, learn, math, quiz, sandbox, wallet, badges, ...)
-- `src/lib/` - AI routing, ingestion, Supabase, Stripe, rate limiting, progress tracking
-- `contracts/` - `SkillNFT.sol` ERC-721 contract
-- `scripts/` - contract deploy, database SQL and table check
-- `data/` - local cache for transcripts, source chunks and pages, progress and roadmaps
-- `notestamp_saas_spec_v2.md`, `newspecs.md` - product specs
-
----
-
-## Deployment
-
-The app deploys to Vercel. `vercel.json` raises `maxDuration` to 60s for the long-running AI routes (ingest, assignment, concept map, flashcards, repo assessment, quiz analysis).
-
----
-
-## Contributing
-
-1. Fork the repo
-2. Create your branch (`git checkout -b feature/awesome-feature`)
-3. Commit your changes
-4. Push to your branch
-5. Open a pull request
+- `src/app/(app)/` - signed-in pages: dashboard, import, workspace, flashcards, passport, settings
+- `src/app/(workspace)/learn/` - the study view (source, guide, tutor, flashcards, quiz, practice)
+- `src/app/verify/` - public credential verification
+- `src/app/api/` - route handlers
+- `src/lib/` - domain logic (see the table above)
+- `supabase/migrations/` - schema migrations
+- `contracts/` - `SkillNFT.sol`
+- `scripts/` - deploy, schema check, data migration and embedding backfill

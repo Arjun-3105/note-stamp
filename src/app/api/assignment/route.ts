@@ -1,14 +1,47 @@
 import { NextRequest, NextResponse } from "next/server";
-import { callAI } from "@/lib/ai";
+import { auth } from "@clerk/nextjs/server";
+import { z } from "zod";
+import { callAI, formatAIErrorResponse } from "@/lib/ai";
 import { parseAiJson } from "@/lib/json";
+import { guardAI } from "@/lib/ai-guard";
+import { verifySourceAccess } from "@/lib/auth/workspace";
+import { buildSourceCoverageContext } from "@/lib/source-chunks";
 
+export const maxDuration = 60;
+
+const BodySchema = z.object({
+  sourceId: z.string().uuid().optional(),
+  transcript: z.string().max(200_000).optional(),
+}).refine(b => b.sourceId || (b.transcript && b.transcript.trim().length > 0));
+
+/**
+ * POST /api/assignment { sourceId } | { transcript }
+ * Prefer sourceId: the content then comes from the caller's own stored source
+ * (whole-source coverage) instead of an arbitrary client-supplied blob.
+ */
 export async function POST(req: NextRequest) {
   try {
-    const { transcript } = await req.json() as { transcript?: string };
+    const { userId } = await auth();
+    if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    if (!transcript) {
+    const parsed = BodySchema.safeParse(await req.json().catch(() => null));
+    if (!parsed.success) {
       return NextResponse.json({ error: "Transcript is required" }, { status: 400 });
     }
+
+    let transcript = parsed.data.transcript ?? "";
+    if (parsed.data.sourceId) {
+      try {
+        await verifySourceAccess(parsed.data.sourceId, userId);
+      } catch {
+        return NextResponse.json({ error: "Source not found" }, { status: 404 });
+      }
+      transcript = (await buildSourceCoverageContext(parsed.data.sourceId, 12_000)) || transcript;
+      if (!transcript) return NextResponse.json({ error: "Source has no content yet" }, { status: 409 });
+    }
+
+    const guard = await guardAI(userId, "generation");
+    if (!guard.ok) return guard.response;
 
     const excerpt = transcript.slice(0, 12_000);
 
@@ -59,7 +92,14 @@ Transcript (${transcript.length} chars total):
 ${excerpt}
 `;
 
-    const result = await callAI({ systemPrompt: 'You are a strict technical instructor. Return ONLY valid JSON.', userPrompt: prompt, jsonMode: true, maxTokens: 2048, tier: 'fast' });
+    const result = await callAI({
+      systemPrompt: 'You are a strict technical instructor. Return ONLY valid JSON.',
+      userPrompt: prompt,
+      jsonMode: true,
+      maxTokens: 2048,
+      tier: 'fast',
+      usage: { userId, route: 'assignment' },
+    });
     const data = parseAiJson<{
       isCodingVideo: boolean;
       title: string;
@@ -73,12 +113,21 @@ ${excerpt}
       quiz?: { question: string; options: string[]; answerIndex: number }[];
     }>(result.content);
 
+    if (!data || typeof data.title !== "string") {
+      return NextResponse.json({ error: "Failed to generate assignment" }, { status: 502 });
+    }
+    if (Array.isArray(data.quiz)) {
+      data.quiz = data.quiz.filter(q =>
+        q && typeof q.question === "string" && Array.isArray(q.options) && q.options.length >= 2 &&
+        typeof q.answerIndex === "number" && q.answerIndex >= 0 && q.answerIndex < q.options.length
+      );
+    }
+
     return NextResponse.json(data);
   } catch (error) {
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to generate assignment" },
-      { status: 500 }
-    );
+    console.error("[assignment]", error);
+    const { response, status } = formatAIErrorResponse(error, "Failed to generate assignment");
+    return NextResponse.json(response, { status });
   }
 }
 

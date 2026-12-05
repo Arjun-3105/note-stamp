@@ -1,27 +1,58 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
-import { callAI } from '@/lib/ai';
+import { z } from 'zod';
+import { callAI, formatAIErrorResponse } from '@/lib/ai';
 import { parseAiJson } from '@/lib/json';
-import { getSource } from '@/lib/db/sources';
 import { getLocalRoadmap } from '@/lib/local-db';
+import { verifySourceAccess } from '@/lib/auth/workspace';
+import { guardAI } from '@/lib/ai-guard';
+
+export const maxDuration = 60;
+
+const QuestionSchema = z.object({
+  question: z.string().max(2000),
+  options: z.array(z.string().max(600)).min(2).max(6),
+  correctIndex: z.number().int().min(0),
+  explanation: z.string().max(3000).optional().default(''),
+  concept: z.string().max(200).optional(),
+});
+
+const BodySchema = z.object({
+  sourceId: z.string().uuid(),
+  sourceTitle: z.string().max(300).optional(),
+  mode: z.enum(['generate', 'submit']).optional(),
+  answers: z.array(z.number().int().nullable()).max(30).optional(),
+  questions: z.array(QuestionSchema).min(1).max(30).optional(),
+});
+
+interface PrereqQuestionRaw {
+  id?: string;
+  question?: unknown;
+  options?: unknown;
+  correctIndex?: unknown;
+  explanation?: unknown;
+  concept?: unknown;
+  difficulty?: unknown;
+}
 
 export async function POST(req: NextRequest) {
   try {
     const { userId } = await auth();
     if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const body = await req.json() as {
-      sourceId: string;
-      sourceTitle?: string;
-      mode?: 'generate' | 'submit'; // generate quiz, or submit answers for analysis
-      answers?: number[]; // when submit
-      questions?: Array<{ question: string; options: string[]; correctIndex: number; explanation: string; concept?: string }>;
-    };
+    const parsed = BodySchema.safeParse(await req.json().catch(() => null));
+    if (!parsed.success) return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
+    const body = parsed.data;
 
-    if (!body.sourceId) return NextResponse.json({ error: 'sourceId required' }, { status: 400 });
+    let source;
+    try {
+      source = await verifySourceAccess(body.sourceId, userId);
+    } catch {
+      return NextResponse.json({ error: 'Source not found' }, { status: 404 });
+    }
 
-    const source = await getSource(body.sourceId);
-    if (!source || source.userId !== userId) return NextResponse.json({ error: 'Source not found' }, { status: 404 });
+    const guard = await guardAI(userId, 'generation');
+    if (!guard.ok) return guard.response;
 
     // SUBMIT path: analyze answers & suggest focus topics
     if (body.mode === 'submit' && Array.isArray(body.questions) && Array.isArray(body.answers)) {
@@ -44,7 +75,7 @@ Wrong concepts: ${wrongConcepts.join(', ') || 'none'}
 Correct concepts: ${correctConcepts.join(', ') || 'none'}
 
 Questions detail:
-${qs.map((q, i) => `Q${i+1} [${q.concept||'?'}]: ${q.question} — Correct: ${q.options[q.correctIndex]} — Student: ${q.options[ans[i]] ?? 'skipped'} — ${ans[i]===q.correctIndex?'CORRECT':'WRONG'}`).join('\n')}
+${qs.map((q, i) => { const a = ans[i]; return `Q${i+1} [${q.concept||'?'}]: ${q.question} — Correct: ${q.options[q.correctIndex] ?? '?'} — Student: ${typeof a === 'number' ? (q.options[a] ?? 'skipped') : 'skipped'} — ${a===q.correctIndex?'CORRECT':'WRONG'}`; }).join('\n')}
 
 Return ONLY valid JSON:
 {
@@ -64,8 +95,9 @@ Return ONLY valid JSON:
         jsonMode: true,
         maxTokens: 1000,
         tier: 'fast',
+        usage: { userId, route: 'practice/prereq' },
       });
-      const analysis = parseAiJson<any>(result.content);
+      const analysis = parseAiJson<Record<string, unknown>>(result.content);
       return NextResponse.json({ mode: 'analysis', score: pct, correct, total: qs.length, analysis });
     }
 
@@ -74,7 +106,8 @@ Return ONLY valid JSON:
     try {
       const cached = await getLocalRoadmap(body.sourceId + '_prereqs', false);
       if (cached?.nodes) {
-        prereqContext = (cached.nodes as any[]).map(n => `${n.label}: ${n.description}`).join('; ').slice(0, 4000);
+        prereqContext = (cached.nodes as Array<{ label?: string; description?: string }>)
+          .map(n => `${n.label ?? ''}: ${n.description ?? ''}`).join('; ').slice(0, 4000);
       }
     } catch {}
 
@@ -117,17 +150,22 @@ Return ONLY valid JSON:
       jsonMode: true,
       maxTokens: 2048,
       tier: 'fast',
+      usage: { userId, route: 'practice/prereq' },
     });
-    const data = parseAiJson<any>(result.content);
-    const questions = (data.questions || []).map((q: any, i: number) => ({
-      id: q.id || `p${i + 1}`,
-      question: q.question,
-      options: (q.options || []).slice(0, 4),
-      correctIndex: typeof q.correctIndex === 'number' ? q.correctIndex : 0,
-      explanation: q.explanation || '',
-      concept: q.concept || 'Prerequisite',
-      difficulty: q.difficulty || (i < 2 ? 'easy' : i < 4 ? 'medium' : 'hard'),
-    })).filter((q: any) => q.options.length === 4);
+    const data = parseAiJson<{ prereqTopic?: string; instructions?: string; questions?: PrereqQuestionRaw[] }>(result.content) ?? {};
+    const questions = (Array.isArray(data.questions) ? data.questions : []).map((q, i) => ({
+      id: typeof q.id === 'string' ? q.id : `p${i + 1}`,
+      question: typeof q.question === 'string' ? q.question : '',
+      options: (Array.isArray(q.options) ? q.options : []).filter((o): o is string => typeof o === 'string').slice(0, 4),
+      correctIndex: typeof q.correctIndex === 'number' ? q.correctIndex : -1,
+      explanation: typeof q.explanation === 'string' ? q.explanation : '',
+      concept: typeof q.concept === 'string' && q.concept ? q.concept : 'Prerequisite',
+      difficulty: typeof q.difficulty === 'string' ? q.difficulty : (i < 2 ? 'easy' : i < 4 ? 'medium' : 'hard'),
+    })).filter(q => q.question && q.options.length === 4 && q.correctIndex >= 0 && q.correctIndex < 4);
+
+    if (questions.length === 0) {
+      return NextResponse.json({ error: 'Failed prereq practice' }, { status: 502 });
+    }
 
     return NextResponse.json({
       mode: 'quiz',
@@ -137,6 +175,7 @@ Return ONLY valid JSON:
     });
   } catch (e) {
     console.error('[practice/prereq] error', e);
-    return NextResponse.json({ error: e instanceof Error ? e.message : 'Failed prereq practice' }, { status: 500 });
+    const { response, status } = formatAIErrorResponse(e, 'Failed prereq practice');
+    return NextResponse.json(response, { status });
   }
 }
