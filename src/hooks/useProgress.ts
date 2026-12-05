@@ -45,25 +45,22 @@ export function useProgress(sourceId: string, workspaceId: string) {
 
   useEffect(() => { fetchProgress(); }, [fetchProgress]);
 
-  const save = useCallback(async (next: Partial<ProgressState>) => {
-    const merged: ProgressState = { ...progress, ...next };
-    // optimistic
-    setProgress(merged);
+  type Delta = {
+    completedChunks?: number[]; completedPages?: number[]; completedTopics?: string[];
+    removeChunks?: number[]; removePages?: number[]; removeTopics?: string[];
+    totalChunks?: number; totalPages?: number; totalTopics?: number;
+  };
+
+  // Sends only what changed. The server merges, so two tabs or a stale
+  // render can never wipe progress.
+  const send = useCallback(async (delta: Delta, optimistic: Partial<ProgressState>) => {
+    setProgress(prev => ({ ...prev, ...optimistic }));
     setSaving(true);
     try {
       const res = await fetch('/api/progress', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          sourceId,
-          workspaceId,
-          completedChunks: merged.completedChunks,
-          completedPages: merged.completedPages,
-          completedTopics: merged.completedTopics,
-          totalChunks: merged.totalChunks,
-          totalPages: merged.totalPages,
-          totalTopics: merged.totalTopics,
-        }),
+        body: JSON.stringify({ sourceId, workspaceId, ...delta }),
       });
       if (res.ok) {
         const data = await res.json();
@@ -81,35 +78,49 @@ export function useProgress(sourceId: string, workspaceId: string) {
       }
     } catch {}
     finally { setSaving(false); }
-  }, [progress, sourceId, workspaceId]);
+  }, [sourceId, workspaceId]);
+
+  const save = useCallback(async (next: Partial<ProgressState>) => {
+    return send(
+      {
+        completedChunks: next.completedChunks,
+        completedPages: next.completedPages,
+        completedTopics: next.completedTopics,
+        totalChunks: next.totalChunks,
+        totalPages: next.totalPages,
+        totalTopics: next.totalTopics,
+      },
+      next
+    );
+  }, [send]);
 
   const toggleChunk = useCallback((chunkIndex: number) => {
     const exists = progress.completedChunks.includes(chunkIndex);
     const next = exists ? progress.completedChunks.filter(c => c !== chunkIndex) : [...progress.completedChunks, chunkIndex];
-    return save({ completedChunks: next });
-  }, [progress.completedChunks, save]);
+    return send(exists ? { removeChunks: [chunkIndex] } : { completedChunks: [chunkIndex] }, { completedChunks: next });
+  }, [progress.completedChunks, send]);
 
   const togglePage = useCallback((page: number) => {
     const exists = progress.completedPages.includes(page);
     const next = exists ? progress.completedPages.filter(p => p !== page) : [...progress.completedPages, page];
-    return save({ completedPages: next });
-  }, [progress.completedPages, save]);
+    return send(exists ? { removePages: [page] } : { completedPages: [page] }, { completedPages: next });
+  }, [progress.completedPages, send]);
 
   const toggleTopic = useCallback((topicId: string) => {
     const exists = progress.completedTopics.includes(topicId);
     const next = exists ? progress.completedTopics.filter(t => t !== topicId) : [...progress.completedTopics, topicId];
-    return save({ completedTopics: next });
-  }, [progress.completedTopics, save]);
+    return send(exists ? { removeTopics: [topicId] } : { completedTopics: [topicId] }, { completedTopics: next });
+  }, [progress.completedTopics, send]);
 
   const setTotals = useCallback((totals: { totalChunks?: number; totalPages?: number; totalTopics?: number }) => {
-    // only update if changed and not already set same value, avoid loop
+    if (loading) return; // never write before the initial load finishes
     const needsUpdate =
       (totals.totalChunks !== undefined && totals.totalChunks !== progress.totalChunks) ||
       (totals.totalPages !== undefined && totals.totalPages !== progress.totalPages) ||
       (totals.totalTopics !== undefined && totals.totalTopics !== progress.totalTopics);
     if (!needsUpdate) return;
-    return save({ ...totals });
-  }, [progress.totalChunks, progress.totalPages, progress.totalTopics, save]);
+    return send({ ...totals }, totals);
+  }, [loading, progress.totalChunks, progress.totalPages, progress.totalTopics, send]);
 
   const stats = {
     chunksPct: progress.totalChunks ? Math.round((progress.completedChunks.length / progress.totalChunks) * 100) : 0,

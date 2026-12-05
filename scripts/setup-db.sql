@@ -1,5 +1,10 @@
 -- LearnLoop Supabase Database Schema Setup Script
 -- Run this in your Supabase SQL Editor (https://supabase.com/dashboard)
+--
+-- This is the BASE schema only. After running it, apply every file in
+-- supabase/migrations/ in filename order. The app requires those migrations:
+-- they add content storage, hybrid search, quizzes, spaced repetition and
+-- the credential columns.
 
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 CREATE EXTENSION IF NOT EXISTS vector;

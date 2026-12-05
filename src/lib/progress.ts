@@ -1,5 +1,7 @@
-import fs from 'fs/promises';
-import path from 'path';
+/**
+ * Reading progress per user and source, stored in Postgres (user_progress).
+ */
+import { supabaseServer, TABLES } from '@/lib/supabase-server';
 
 export interface UserProgress {
   userId: string;
@@ -14,88 +16,74 @@ export interface UserProgress {
   updatedAt: string;
 }
 
-import os from 'os';
-
-const BASE_DIR = process.env.VERCEL || process.env.NODE_ENV === 'production'
-  ? path.join(os.tmpdir(), 'learnloop-data')
-  : path.join(process.cwd(), 'data');
-
-const PROGRESS_DIR = path.join(BASE_DIR, 'progress');
-
-async function ensureDir(userId?: string) {
-  try {
-    const dir = userId ? path.join(PROGRESS_DIR, userId) : PROGRESS_DIR;
-    await fs.mkdir(dir, { recursive: true });
-  } catch (error) {}
-}
-
-function progressPath(userId: string, sourceId: string) {
-  return path.join(PROGRESS_DIR, userId, `${sourceId}.json`);
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function fromRow(row: any): UserProgress {
+  return {
+    userId: row.userId,
+    workspaceId: row.workspaceId,
+    sourceId: row.sourceId,
+    completedChunks: row.completedChunks ?? [],
+    completedPages: row.completedPages ?? [],
+    completedTopics: row.completedTopics ?? [],
+    totalChunks: row.totalChunks ?? undefined,
+    totalPages: row.totalPages ?? undefined,
+    totalTopics: row.totalTopics ?? undefined,
+    updatedAt: row.updatedAt,
+  };
 }
 
 export async function getProgress(userId: string, sourceId: string): Promise<UserProgress | null> {
-  try {
-    const raw = await fs.readFile(progressPath(userId, sourceId), 'utf-8');
-    return JSON.parse(raw) as UserProgress;
-  } catch {
-    return null;
-  }
+  const { data, error } = await supabaseServer
+    .from(TABLES.USER_PROGRESS)
+    .select('*')
+    .eq('userId', userId)
+    .eq('sourceId', sourceId)
+    .maybeSingle();
+  if (error || !data) return null;
+  return fromRow(data);
 }
 
 export async function saveProgress(progress: UserProgress): Promise<UserProgress> {
-  const toSave: UserProgress = {
-    ...progress,
+  const row = {
+    userId: progress.userId,
+    workspaceId: progress.workspaceId,
+    sourceId: progress.sourceId,
     completedChunks: Array.from(new Set(progress.completedChunks)).sort((a, b) => a - b),
     completedPages: Array.from(new Set(progress.completedPages)).sort((a, b) => a - b),
     completedTopics: Array.from(new Set(progress.completedTopics)).sort(),
+    totalChunks: progress.totalChunks ?? null,
+    totalPages: progress.totalPages ?? null,
+    totalTopics: progress.totalTopics ?? null,
     updatedAt: new Date().toISOString(),
   };
-  try {
-    await ensureDir(progress.userId);
-    await fs.writeFile(progressPath(progress.userId, progress.sourceId), JSON.stringify(toSave, null, 2), 'utf-8');
-  } catch (error) {
-    console.warn('[progress] Skipping local progress file write:', error);
-  }
-  return toSave;
+  const { data, error } = await supabaseServer
+    .from(TABLES.USER_PROGRESS)
+    .upsert(row, { onConflict: 'userId,sourceId' })
+    .select()
+    .single();
+  if (error) throw new Error(`Failed to save progress: ${error.message}`);
+  return fromRow(data);
 }
 
 export async function listProgressByWorkspace(userId: string, workspaceId: string): Promise<UserProgress[]> {
-  try {
-    await ensureDir(userId);
-    const dir = path.join(PROGRESS_DIR, userId);
-    const files = await fs.readdir(dir);
-    const progresses: UserProgress[] = [];
-    for (const file of files) {
-      if (!file.endsWith('.json')) continue;
-      try {
-        const raw = await fs.readFile(path.join(dir, file), 'utf-8');
-        const p = JSON.parse(raw) as UserProgress;
-        if (p.workspaceId === workspaceId) progresses.push(p);
-      } catch {}
-    }
-    return progresses;
-  } catch {
-    return [];
-  }
+  const { data, error } = await supabaseServer
+    .from(TABLES.USER_PROGRESS)
+    .select('*')
+    .eq('userId', userId)
+    .eq('workspaceId', workspaceId);
+  if (error || !data) return [];
+  return data.map(fromRow);
 }
 
 export async function listProgressByUser(userId: string): Promise<UserProgress[]> {
-  try {
-    await ensureDir(userId);
-    const dir = path.join(PROGRESS_DIR, userId);
-    const files = await fs.readdir(dir);
-    const progresses: UserProgress[] = [];
-    for (const file of files) {
-      if (!file.endsWith('.json')) continue;
-      try {
-        const raw = await fs.readFile(path.join(dir, file), 'utf-8');
-        progresses.push(JSON.parse(raw) as UserProgress);
-      } catch {}
-    }
-    return progresses;
-  } catch {
-    return [];
-  }
+  const { data, error } = await supabaseServer
+    .from(TABLES.USER_PROGRESS)
+    .select('*')
+    .eq('userId', userId)
+    .order('updatedAt', { ascending: false })
+    .limit(500);
+  if (error || !data) return [];
+  return data.map(fromRow);
 }
 
 export function computeProgressStats(progresses: UserProgress[]) {
@@ -103,13 +91,11 @@ export function computeProgressStats(progresses: UserProgress[]) {
   for (const p of progresses) {
     totalChunks += p.totalChunks ?? p.completedChunks.length;
     doneChunks += p.completedChunks.length;
-    // pages: if total defined use it else approximate
     if (p.totalPages) totalPages += p.totalPages;
     donePages += p.completedPages.length;
     if (p.totalTopics) totalTopics += p.totalTopics;
     doneTopics += p.completedTopics.length;
   }
-  // avoid double counting when total not set
   if (totalPages === 0) totalPages = donePages;
   if (totalTopics === 0) totalTopics = doneTopics;
   return { totalChunks, doneChunks, totalPages, donePages, totalTopics, doneTopics };
