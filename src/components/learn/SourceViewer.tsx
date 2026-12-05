@@ -4,6 +4,7 @@ import React, { useRef, useImperativeHandle, forwardRef, useState, useEffect, us
 import YouTube, { YouTubeEvent, YouTubePlayer } from 'react-youtube';
 import { useProgress } from '@/hooks/useProgress';
 import { formatCitationTime } from '@/lib/citations';
+import { Check, ExternalLink, FileText, Globe, PenLine, Play } from 'lucide-react';
 
 export interface SourceViewerProps {
   sourceId?: string;
@@ -351,18 +352,20 @@ export const SourceViewer = forwardRef<SourceViewerHandle, SourceViewerProps>(({
           </div>
 
           {sourceId && (
-            <div className="flex-1 min-h-0 flex flex-col" style={{ background: '#1c1c1e' }}>
-              <div className="px-4 py-2.5 flex items-center justify-between shrink-0" style={{ borderBottom: '1px solid #252B36' }}>
-                <p className="text-[11px] uppercase tracking-[0.14em] text-[#A2A8B5] font-bold">Transcript</p>
+            <div className="flex-1 min-h-0 flex flex-col bg-canvas">
+              <div className="h-11 px-4 flex items-center justify-between shrink-0 border-b border-line">
+                <p className="text-sm font-medium text-fg">Transcript</p>
                 {totalChunks > 0 && (
-                  <span className="text-[11px] text-[#A2A8B5]">{chunkList.length}/{totalChunks} passages</span>
+                  <span className="text-xs text-fg-3 tabular-nums">{chunkList.length}/{totalChunks} passages</span>
                 )}
               </div>
-              <div className="flex-1 overflow-y-auto px-3 py-3 space-y-2" style={{ scrollbarWidth: 'thin' }}>
-                {!contentPreview && !contentError && <p className="text-xs text-[#A2A8B5] px-1">Loading transcript…</p>}
-                {contentError && <p className="text-xs text-red-400 px-1">{contentError}</p>}
+              <div className="flex-1 overflow-y-auto px-3 py-3 space-y-1.5">
+                {!contentPreview && !contentError && (
+                  <div className="flex items-center gap-2 px-1 text-xs text-fg-3"><span className="spinner" />Loading transcript…</div>
+                )}
+                {contentError && <p className="text-xs text-danger px-1">{contentError}</p>}
                 {contentPreview && chunkList.length === 0 && !contentError && (
-                  <p className="text-xs text-[#A2A8B5] px-1">No transcript is available for this video yet.</p>
+                  <p className="text-xs text-fg-2 px-1">No transcript is available for this video yet.</p>
                 )}
                 {chunkList.map(chunk => {
                   const isActive = activeChunk === chunk.chunkIndex;
@@ -373,10 +376,10 @@ export const SourceViewer = forwardRef<SourceViewerHandle, SourceViewerProps>(({
                     <section
                       key={chunk.chunkIndex}
                       id={`src-chunk-${sourceId}-${chunk.chunkIndex}`}
-                      className="rounded-[8px] p-3 transition-colors"
+                      className="rounded-md p-3 transition-colors"
                       style={{
-                        background: isHighlighted ? 'rgba(82,235,207,0.08)' : isActive ? 'rgba(124,92,255,0.08)' : '#151922',
-                        border: `1px solid ${isHighlighted ? 'rgba(82,235,207,0.4)' : isActive ? 'rgba(124,92,255,0.35)' : '#252B36'}`,
+                        background: isHighlighted ? 'var(--color-accent-soft)' : isActive ? 'var(--color-raised)' : 'transparent',
+                        border: `1px solid ${isHighlighted ? 'var(--color-accent)' : isActive ? 'var(--color-line-strong)' : 'transparent'}`,
                       }}
                     >
                       <div className="flex items-center justify-between gap-2 mb-1.5">
@@ -384,24 +387,23 @@ export const SourceViewer = forwardRef<SourceViewerHandle, SourceViewerProps>(({
                           type="button"
                           disabled={!timed}
                           onClick={() => timed && seek(chunk.startSeconds as number)}
-                          className="text-[11px] font-bold px-2 py-0.5 rounded-md disabled:cursor-default"
-                          style={{ color: '#52ebcf', background: 'rgba(82,235,207,0.08)' }}
+                          className={`chip tabular-nums disabled:cursor-default ${timed ? 'chip-accent hover:bg-accent/20 transition-colors' : ''}`}
                           title={timed ? 'Play from here' : undefined}
                         >
-                          {timed ? `▶ ${formatCitationTime(chunk.startSeconds as number)}` : `Part ${chunk.chunkIndex + 1}`}
+                          {timed ? <><Play className="size-2.5" strokeWidth={2} fill="currentColor" />{formatCitationTime(chunk.startSeconds as number)}</> : `Part ${chunk.chunkIndex + 1}`}
                         </button>
-                        {chunk.sectionTitle && <span className="text-[11px] text-[#A2A8B5] truncate flex-1">{chunk.sectionTitle}</span>}
+                        {chunk.sectionTitle && <span className="text-xs text-fg-3 truncate flex-1">{chunk.sectionTitle}</span>}
                         {workspaceId && (
                           <button
                             onClick={() => toggleChunk(chunk.chunkIndex)}
-                            className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold border transition-all ${isDone ? 'bg-[#42C67A] text-white border-[#42C67A]' : 'bg-[#252B36] text-[#A2A8B5] border-[#343B47] hover:border-[#7C5CFF]/40'}`}
+                            className={`chip shrink-0 transition-colors ${isDone ? 'chip-success' : 'hover:text-fg hover:border-line-strong'}`}
                           >
-                            {isDone ? '✓ Done' : 'Mark done'}
+                            {isDone ? <><Check className="size-3" strokeWidth={2} />Done</> : 'Mark done'}
                           </button>
                         )}
                       </div>
                       <p
-                        className={`text-[13px] leading-6 text-[#D8DBE3] whitespace-pre-wrap ${timed ? 'cursor-pointer' : ''}`}
+                        className={`text-[13px] leading-6 text-fg-2 whitespace-pre-wrap ${timed ? 'cursor-pointer hover:text-fg transition-colors' : ''}`}
                         onClick={() => timed && seek(chunk.startSeconds as number)}
                       >
                         {chunk.text}
@@ -415,8 +417,7 @@ export const SourceViewer = forwardRef<SourceViewerHandle, SourceViewerProps>(({
                       type="button"
                       onClick={loadMoreChunks}
                       disabled={chunksLoading}
-                      className="px-4 py-2 rounded-md text-xs font-semibold disabled:opacity-40"
-                      style={{ background: '#252B36', color: '#F5F6F8', border: '1px solid #343B47' }}
+                      className="btn btn-secondary btn-sm"
                     >
                       {chunksLoading ? 'Loading…' : `Load more (${remainingChunks} remaining)`}
                     </button>
@@ -433,37 +434,38 @@ export const SourceViewer = forwardRef<SourceViewerHandle, SourceViewerProps>(({
   if ((sourceType === 'pdf' || sourceType === 'url' || sourceType === 'text') && sourceId) {
 
     return (
-      <div className="w-full h-full overflow-y-auto p-5" style={{ background: '#1c1c1e', scrollbarWidth: 'thin' }}>
+      <div className="w-full h-full overflow-y-auto px-5 pb-5 bg-canvas">
         <div className="max-w-3xl mx-auto space-y-4">
-          <div className="sticky top-0 z-10 py-3 space-y-3" style={{ background: '#1c1c1e' }}>
+          <div className="sticky top-0 z-10 pt-5 pb-3 space-y-3 bg-canvas border-b border-line">
             <div>
-              <p className="text-[11px] uppercase tracking-[0.14em] text-[#A2A8B5] font-bold">
-                {sourceType === 'pdf' ? 'PDF Reader' : sourceType === 'url' ? 'Article Preview' : 'Source Preview'}
+              <p className="flex items-center gap-1.5 text-xs font-medium text-fg-3">
+                {sourceType === 'pdf' ? <FileText className="size-3.5" strokeWidth={1.75} /> : sourceType === 'url' ? <Globe className="size-3.5" strokeWidth={1.75} /> : <PenLine className="size-3.5" strokeWidth={1.75} />}
+                {sourceType === 'pdf' ? 'PDF reader' : sourceType === 'url' ? 'Article preview' : 'Source preview'}
               </p>
-              <h2 className="text-lg font-bold text-[#F5F6F8] mt-1">{title}</h2>
+              <h2 className="text-lg font-semibold tracking-tight text-fg mt-1">{title}</h2>
               {url && (
-                <a href={url} target="_blank" rel="noreferrer" className="text-[12px] text-[#52ebcf] hover:underline">
-                  Open original
+                <a href={url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-xs text-accent-fg hover:underline">
+                  Open original <ExternalLink className="size-3" strokeWidth={1.75} />
                 </a>
               )}
             </div>
 
             {/* Chunk/Page progress header */}
             {(totalChunks > 0 || pdfTotalPages > 0) && workspaceId && (
-              <div className="rounded-[10px] p-3 flex items-center gap-3 flex-wrap" style={{ background: '#151922', border: '1px solid #252B36' }}>
-                <span className="text-[11px] font-bold uppercase tracking-widest text-[#7C5CFF]">Progress</span>
+              <div className="rounded-md px-3 py-2.5 flex items-center gap-3 flex-wrap bg-surface border border-line">
+                <span className="text-xs font-medium text-fg-2">Progress</span>
                 {totalChunks > 0 && (
-                  <span className={`text-xs font-bold px-2 py-1 rounded-full border ${completedChunks.length >= totalChunks ? 'bg-[#42C67A]/15 text-[#42C67A] border-[#42C67A]/30' : 'bg-[#252B36] text-[#A2A8B5] border-[#343B47]'}`}>
-                    Chunks {completedChunks.length}/{totalChunks} {completedChunks.length >= totalChunks ? '✓' : ''}
+                  <span className={`chip tabular-nums ${completedChunks.length >= totalChunks ? 'chip-success' : ''}`}>
+                    Chunks {completedChunks.length}/{totalChunks} {completedChunks.length >= totalChunks ? <Check className="size-3" strokeWidth={2} /> : ''}
                   </span>
                 )}
                 {pdfTotalPages > 0 && (
-                  <span className={`text-xs font-bold px-2 py-1 rounded-full border ${completedPages.length >= pdfTotalPages ? 'bg-[#42C67A]/15 text-[#42C67A] border-[#42C67A]/30' : 'bg-[#252B36] text-[#A2A8B5] border-[#343B47]'}`}>
+                  <span className={`chip tabular-nums ${completedPages.length >= pdfTotalPages ? 'chip-success' : ''}`}>
                     Pages {completedPages.length}/{pdfTotalPages}
                   </span>
                 )}
-                <div className="flex-1 min-w-[80px] h-1.5 rounded-full overflow-hidden bg-[#0F1115] border border-[#252B36]">
-                  <div className="h-full bg-[#7C5CFF] transition-all" style={{ width: `${totalChunks ? Math.round((completedChunks.length/totalChunks)*100) : pdfTotalPages ? Math.round((completedPages.length/pdfTotalPages)*100) : 0}%` }} />
+                <div className="flex-1 min-w-[80px] progress-track">
+                  <div className="progress-fill" style={{ width: `${totalChunks ? Math.round((completedChunks.length/totalChunks)*100) : pdfTotalPages ? Math.round((completedPages.length/pdfTotalPages)*100) : 0}%` }} />
                 </div>
               </div>
             )}
@@ -474,20 +476,18 @@ export const SourceViewer = forwardRef<SourceViewerHandle, SourceViewerProps>(({
                   type="button"
                   disabled={pdfPage <= 1 || pdfLoading}
                   onClick={() => setPdfPage(current => Math.max(1, current - 1))}
-                  className="px-3 py-1.5 rounded-md text-xs font-semibold disabled:opacity-40"
-                  style={{ background: '#252B36', color: '#F5F6F8' }}
+                  className="btn btn-secondary btn-sm"
                 >
                   Previous
                 </button>
-                <span className="text-xs text-[#A2A8B5]">
+                <span className="text-xs text-fg-2 tabular-nums">
                   Page {pdfPage} of {pdfTotalPages}
                 </span>
                 <button
                   type="button"
                   disabled={pdfPage >= pdfTotalPages || pdfLoading}
                   onClick={() => setPdfPage(current => Math.min(pdfTotalPages, current + 1))}
-                  className="px-3 py-1.5 rounded-md text-xs font-semibold disabled:opacity-40"
-                  style={{ background: '#252B36', color: '#F5F6F8' }}
+                  className="btn btn-secondary btn-sm"
                 >
                   Next
                 </button>
@@ -503,15 +503,13 @@ export const SourceViewer = forwardRef<SourceViewerHandle, SourceViewerProps>(({
                   <input
                     value={pageInput}
                     onChange={(event) => setPageInput(event.target.value)}
-                    className="w-16 px-2 py-1.5 rounded-md text-xs"
-                    style={{ background: '#252B36', color: '#F5F6F8', border: '1px solid #343B47' }}
+                    className="input !w-16 !h-7 !px-2 !text-xs tabular-nums"
                     aria-label="Jump to page"
                   />
                   <button
                     type="submit"
                     disabled={pdfLoading}
-                    className="px-3 py-1.5 rounded-md text-xs font-semibold disabled:opacity-40"
-                    style={{ background: '#252B36', color: '#F5F6F8' }}
+                    className="btn btn-secondary btn-sm"
                   >
                     Go
                   </button>
@@ -520,14 +518,13 @@ export const SourceViewer = forwardRef<SourceViewerHandle, SourceViewerProps>(({
             )}
             {totalChunks > 0 && (
               <div
-                className="flex items-center justify-between gap-2 flex-wrap rounded-md px-3 py-2"
-                style={{ background: '#151922', border: '1px solid #252B36' }}
+                className="flex items-center justify-between gap-2 flex-wrap rounded-md px-3 py-2 bg-surface border border-line"
               >
-                <p className="text-[11px] text-[#A2A8B5]">
+                <p className="text-xs text-fg-3 tabular-nums">
                   {sourceType === 'pdf' ? (
                     <>
                       {'Chunked through page '}
-                      <span className="font-semibold text-[#F5F6F8]">{loadedEndPage ?? '—'}</span>
+                      <span className="font-semibold text-fg">{loadedEndPage ?? '—'}</span>
                       {pdfTotalPages > 0 ? ` of ${pdfTotalPages}` : ''}
                       {` · ${chunkList.length}/${totalChunks} chunks loaded`}
                     </>
@@ -543,31 +540,28 @@ export const SourceViewer = forwardRef<SourceViewerHandle, SourceViewerProps>(({
                     type="button"
                     onClick={loadMoreChunks}
                     disabled={chunksLoading || pdfLoading}
-                    className="px-3 py-1.5 rounded-md text-xs font-semibold disabled:opacity-40"
-                    style={{ background: '#252B36', color: '#52ebcf', border: '1px solid #343B47' }}
+                    className="btn btn-secondary btn-sm"
                   >
                     {chunksLoading ? 'Loading…' : `Load next ${nextBatchSize} chunks`}
                   </button>
                 ) : (
-                  <span className="text-[11px] text-[#A2A8B5]">All chunks loaded</span>
+                  <span className="text-xs text-fg-3">All chunks loaded</span>
                 )}
               </div>
             )}
 
             {passedLoadedChunks && (
               <div
-                className="flex items-center justify-between gap-3 flex-wrap rounded-md px-3 py-2"
-                style={{ background: 'rgba(245, 185, 66, 0.08)', border: '1px solid rgba(245, 185, 66, 0.35)' }}
+                className="flex items-center justify-between gap-3 flex-wrap rounded-md px-3 py-2 bg-warn-soft border border-warn/30"
               >
-                <p className="text-xs text-amber-300">
+                <p className="text-xs text-warn">
                   You&apos;re past the loaded preview chunks (loaded through page {loadedEndPage}).
                 </p>
                 <button
                   type="button"
                   onClick={loadMoreChunks}
                   disabled={chunksLoading}
-                  className="px-3 py-1.5 rounded-md text-xs font-semibold text-amber-300 disabled:opacity-40"
-                  style={{ background: '#252B36', border: '1px solid rgba(245, 185, 66, 0.35)' }}
+                  className="btn btn-sm bg-raised border-warn/30 text-warn hover:bg-hover"
                 >
                   {chunksLoading ? 'Loading…' : `Load next ${nextBatchSize} chunks`}
                 </button>
@@ -576,38 +570,38 @@ export const SourceViewer = forwardRef<SourceViewerHandle, SourceViewerProps>(({
           </div>
 
           {!contentPreview && !contentError && (
-            <p className="text-sm text-[#A2A8B5]">Loading source preview...</p>
+            <div className="flex items-center gap-2 text-sm text-fg-3"><span className="spinner" />Loading source preview…</div>
           )}
 
           {contentError && (
-            <p className="text-sm text-red-400">{contentError}</p>
+            <p className="text-sm text-danger">{contentError}</p>
           )}
 
           {contentPreview?.needsReimport && (
-            <p className="text-sm text-amber-300">
+            <p className="text-sm text-warn">
               Re-import this PDF to enable full page-by-page reading and cleaner formatting.
             </p>
           )}
 
           {isPdf && contentPreview?.page?.text && (
             <section
-              className="rounded-[8px] p-5"
-              style={{ background: workspaceId && completedPages.includes(contentPreview.page.pageNumber) ? '#0f1f14' : '#151922', border: `1px solid ${workspaceId && completedPages.includes(contentPreview.page.pageNumber) ? 'rgba(66,198,122,0.3)' : '#252B36'}` }}
+              className="rounded-lg p-5 bg-surface"
+              style={{ border: `1px solid ${workspaceId && completedPages.includes(contentPreview.page.pageNumber) ? 'rgb(76 183 130 / 0.3)' : 'var(--color-line)'}` }}
             >
               <div className="flex items-center justify-between mb-4">
-                <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#A2A8B5]">
+                <p className="text-xs font-medium text-fg-3 tabular-nums">
                   Page {contentPreview.page.pageNumber}
                 </p>
                 {workspaceId && (
                   <button
                     onClick={() => togglePage(contentPreview.page!.pageNumber)}
-                    className={`px-3 py-1 rounded-full text-xs font-bold border transition-all ${completedPages.includes(contentPreview.page.pageNumber) ? 'bg-[#42C67A] text-white border-[#42C67A]' : 'bg-[#252B36] text-[#A2A8B5] border-[#343B47] hover:border-[#7C5CFF]/40'}`}
+                    className={`chip transition-colors ${completedPages.includes(contentPreview.page.pageNumber) ? 'chip-success' : 'hover:text-fg hover:border-line-strong'}`}
                   >
-                    {completedPages.includes(contentPreview.page.pageNumber) ? '✓ Completed' : 'Mark done'}
+                    {completedPages.includes(contentPreview.page.pageNumber) ? <><Check className="size-3" strokeWidth={2} />Completed</> : 'Mark done'}
                   </button>
                 )}
               </div>
-              <div className="text-sm leading-7 text-[#D8DBE3] whitespace-pre-wrap space-y-4">
+              <div className="text-sm leading-7 text-fg whitespace-pre-wrap space-y-4">
                 {contentPreview.page.text.split(/\n\n+/).map((paragraph, index) => (
                   <p key={index}>{paragraph}</p>
                 ))}
@@ -623,33 +617,33 @@ export const SourceViewer = forwardRef<SourceViewerHandle, SourceViewerProps>(({
                   <section
                     key={chunk.chunkIndex}
                     id={`src-chunk-${sourceId}-${chunk.chunkIndex}`}
-                    className="rounded-[8px] p-4 transition-colors scroll-mt-48"
+                    className="rounded-lg p-4 transition-colors scroll-mt-48"
                     style={{
-                      background: highlightChunk === chunk.chunkIndex ? 'rgba(82,235,207,0.08)' : isDone ? '#0f1f14' : '#151922',
-                      border: `1px solid ${highlightChunk === chunk.chunkIndex ? 'rgba(82,235,207,0.4)' : isDone ? 'rgba(66,198,122,0.3)' : '#252B36'}`,
+                      background: highlightChunk === chunk.chunkIndex ? 'var(--color-accent-soft)' : 'var(--color-surface)',
+                      border: `1px solid ${highlightChunk === chunk.chunkIndex ? 'var(--color-accent)' : isDone ? 'rgb(76 183 130 / 0.3)' : 'var(--color-line)'}`,
                     }}
                   >
                     <div className="mb-2 flex items-start justify-between gap-2">
                       <div className="space-y-1">
                         {chunk.headingPath && chunk.headingPath.length > 1 ? (
-                          <p className="text-[11px] text-[#52ebcf]">{chunk.headingPath.join(' › ')}</p>
+                          <p className="text-xs text-fg-2">{chunk.headingPath.join(' › ')}</p>
                         ) : chunk.sectionTitle ? (
-                          <p className="text-[11px] text-[#52ebcf]">{chunk.sectionTitle}</p>
+                          <p className="text-xs text-fg-2">{chunk.sectionTitle}</p>
                         ) : null}
-                        <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#A2A8B5]">
+                        <p className="text-xs font-medium text-fg-3 tabular-nums">
                           {chunk.pageStart ? `Page ${chunk.pageStart}${chunk.pageEnd && chunk.pageEnd !== chunk.pageStart ? `-${chunk.pageEnd}` : ''}` : `Chunk ${chunk.chunkIndex + 1}`}
                         </p>
                       </div>
                       {workspaceId && (
                         <button
                           onClick={() => toggleChunk(chunk.chunkIndex)}
-                          className={`shrink-0 px-3 py-1 rounded-full text-xs font-bold border transition-all ${isDone ? 'bg-[#42C67A] text-white border-[#42C67A]' : 'bg-[#252B36] text-[#A2A8B5] border-[#343B47] hover:border-[#7C5CFF]/40'}`}
+                          className={`chip shrink-0 transition-colors ${isDone ? 'chip-success' : 'hover:text-fg hover:border-line-strong'}`}
                         >
-                          {isDone ? '✓ Done' : 'Mark done'}
+                          {isDone ? <><Check className="size-3" strokeWidth={2} />Done</> : 'Mark done'}
                         </button>
                       )}
                     </div>
-                    <div className="text-sm leading-7 text-[#D8DBE3] whitespace-pre-wrap space-y-3">
+                    <div className="text-sm leading-7 text-fg whitespace-pre-wrap space-y-3">
                       {chunk.text.split(/\n\n+/).map((paragraph, index) => (
                         <p key={index}>{paragraph}</p>
                       ))}
@@ -663,8 +657,7 @@ export const SourceViewer = forwardRef<SourceViewerHandle, SourceViewerProps>(({
                     type="button"
                     onClick={loadMoreChunks}
                     disabled={chunksLoading}
-                    className="px-4 py-2 rounded-md text-xs font-semibold disabled:opacity-40"
-                    style={{ background: '#252B36', color: '#F5F6F8', border: '1px solid #343B47' }}
+                    className="btn btn-secondary btn-sm"
                   >
                     {chunksLoading
                       ? 'Loading…'
@@ -676,7 +669,7 @@ export const SourceViewer = forwardRef<SourceViewerHandle, SourceViewerProps>(({
           ) : null}
 
           {!isPdf && chunkList.length === 0 && contentPreview?.textPreview ? (
-            <div className="text-sm leading-7 text-[#D8DBE3] whitespace-pre-wrap space-y-3">
+            <div className="text-sm leading-7 text-fg whitespace-pre-wrap space-y-3">
               {contentPreview.textPreview.split(/\n\n+/).map((paragraph, index) => (
                 <p key={index}>{paragraph}</p>
               ))}
@@ -689,22 +682,21 @@ export const SourceViewer = forwardRef<SourceViewerHandle, SourceViewerProps>(({
 
   return (
     <div
-      className="w-full h-full flex items-center justify-center p-10 text-center"
-      style={{ background: '#1c1c1e' }}
+      className="w-full h-full flex items-center justify-center p-10 text-center bg-canvas"
     >
-      <div>
-        <div className="text-5xl mb-4 opacity-30">
-          {sourceType === 'pdf' ? '⬜' : sourceType === 'url' ? '⬡' : '✎'}
+      <div className="flex flex-col items-center">
+        <div className="empty-state-icon mb-3">
+          {sourceType === 'pdf' ? <FileText className="size-4" strokeWidth={1.75} /> : sourceType === 'url' ? <Globe className="size-4" strokeWidth={1.75} /> : <PenLine className="size-4" strokeWidth={1.75} />}
         </div>
-        <p className="text-sm text-[#555] mb-1 font-medium">{title}</p>
+        <p className="text-sm text-fg-2 mb-1 font-medium">{title}</p>
         {url && (
           <a
             href={url}
             target="_blank"
             rel="noreferrer"
-            className="text-[11px] text-[#52ebcf] hover:underline mt-3 block"
+            className="inline-flex items-center gap-1 text-xs text-accent-fg hover:underline mt-2"
           >
-            Open original ↗
+            Open original <ExternalLink className="size-3" strokeWidth={1.75} />
           </a>
         )}
       </div>

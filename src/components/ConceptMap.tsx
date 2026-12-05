@@ -4,6 +4,7 @@ import { useMemo, useRef, useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import dagre from "dagre";
 import { LearnWorkspace } from "@/components/learn/LearnWorkspace";
+import { ArrowRight, Maximize2, Minimize2, X } from "lucide-react";
 
 /* ─── types ──────────────────────────────────────────────────────────── */
 type ConceptNode = {
@@ -112,7 +113,7 @@ function RoadmapView({ nodes, edges, selectedId, onSelect }: {
   const LEVEL_ICONS = ["◆", "●", "▲"];
 
   return (
-    <div style={{ padding: "32px 36px 32px 28px", overflowY: "auto", maxHeight: 640, background: "#0a0a0a", scrollbarWidth: "thin", scrollbarColor: "rgba(255,255,255,0.04) transparent" }}>
+    <div style={{ padding: "32px 36px 32px 28px", overflowY: "auto", maxHeight: 640, background: "var(--color-surface)", scrollbarWidth: "thin", scrollbarColor: "rgba(255,255,255,0.04) transparent" }}>
       <div style={{ position: "relative" }}>
 
         {/* vertical spine */}
@@ -320,7 +321,7 @@ function GraphView({ nodes, edges, selectedId, onSelect, canvasW }: {
   const svgH = totalH * scale;
 
   return (
-    <div style={{ overflowX: "auto", overflowY: "auto", background: "#0a0a0a", scrollbarWidth: "thin", scrollbarColor: "rgba(255,255,255,0.08) transparent", height: "100%", width: "100%" }}>
+    <div style={{ overflowX: "auto", overflowY: "auto", background: "var(--color-canvas)", scrollbarWidth: "thin", scrollbarColor: "rgba(255,255,255,0.08) transparent", height: "100%", width: "100%" }}>
       <div style={{ position: "relative", width: totalW * scale, height: Math.max(svgH, 680), minWidth: "100%" }}>
         {/* dot grid */}
         <svg style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}>
@@ -538,34 +539,27 @@ export default function ConceptMap({ nodes, edges }: { nodes: ConceptNode[]; edg
   const select = (id: string) => { setSelectedId(id); setShowFeynman(false); };
 
   return (
-    <div ref={wrapperRef} style={{ fontFamily: "inherit", background: "#0a0a0a", borderRadius: 18, overflow: "hidden", border: "1px solid rgba(255,255,255,0.07)" }}>
+    <div ref={wrapperRef} style={{ fontFamily: "inherit", background: "var(--color-surface)", borderRadius: "var(--radius-lg)", overflow: "hidden", border: "1px solid var(--color-line)" }}>
 
       {/* ── top bar ──────────────────────────────────────────────────── */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 18px", borderBottom: "1px solid rgba(255,255,255,0.05)", background: "#0d0d0d", gap: 12 }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "10px 16px", borderBottom: "1px solid var(--color-line)", background: "var(--color-surface)", gap: 12 }}>
         {/* live selected indicator */}
         <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0, flex: 1 }}>
-          <span style={{ width: 7, height: 7, borderRadius: "50%", background: pal.accent, boxShadow: `0 0 10px ${pal.accent}`, flexShrink: 0 }} />
+          <span style={{ width: 6, height: 6, borderRadius: "50%", background: pal.accent, flexShrink: 0 }} />
           <AnimatePresence mode="wait">
             <motion.span key={selected?.id} initial={{ opacity: 0, x: 6 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -4 }} transition={{ duration: 0.15 }}
-              style={{ fontSize: 13, fontWeight: 700, color: pal.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+              style={{ fontSize: 13, fontWeight: 600, color: "var(--color-fg)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
               {selected?.label ?? "—"}
             </motion.span>
           </AnimatePresence>
-          <span style={{ fontSize: 10, color: "#333", flexShrink: 0 }}>· {nodes.length} concepts</span>
+          <span style={{ fontSize: 12, color: "var(--color-fg-3)", flexShrink: 0, fontVariantNumeric: "tabular-nums" }}>· {nodes.length} concepts</span>
         </div>
 
         {/* view toggle */}
-        <div style={{ display: "flex", gap: 2, background: "#111", borderRadius: 10, padding: 3, border: "1px solid rgba(255,255,255,0.06)" }}>
+        <div className="tabs">
           {(["roadmap", "graph"] as ViewMode[]).map(m => (
             <button key={m} onClick={() => setViewMode(m)}
-              style={{
-                height: 28, borderRadius: 8, padding: "0 12px", fontSize: 11, fontWeight: 700,
-                background: viewMode === m ? "rgba(255,255,255,0.08)" : "transparent",
-                color: viewMode === m ? "#fff" : "#444",
-                border: viewMode === m ? "1px solid rgba(255,255,255,0.15)" : "1px solid transparent",
-                cursor: "pointer", transition: "all 0.15s",
-                textTransform: "capitalize",
-              }}>
+              className={`tab ${viewMode === m ? "active" : ""}`}>
               {m === "roadmap" ? "Roadmap" : "Graph"}
             </button>
           ))}
@@ -573,24 +567,20 @@ export default function ConceptMap({ nodes, edges }: { nodes: ConceptNode[]; edg
 
         {viewMode === "graph" && (
           <button onClick={() => setMaximized(!maximized)} 
-            style={{ height: 32, borderRadius: 9, border: `1px solid ${maximized ? "rgba(56,189,248,0.4)" : "rgba(56,189,248,0.22)"}`, background: maximized ? "rgba(56,189,248,0.12)" : "rgba(56,189,248,0.07)", padding: "0 14px", fontSize: 11, fontWeight: 700, color: "#7dd3fc", cursor: "pointer", transition: "all 0.15s", flexShrink: 0 }}
-            onMouseEnter={e => (e.currentTarget.style.background = "rgba(56,189,248,0.15)")}
-            onMouseLeave={e => (e.currentTarget.style.background = maximized ? "rgba(56,189,248,0.12)" : "rgba(56,189,248,0.07)")}
+            className={`btn btn-secondary btn-sm shrink-0 ${maximized ? "border-accent" : ""}`}
             title={maximized ? "Minimize" : "Maximize graph"}
           >
-            {maximized ? "◉ Fullscreen" : "⊡ Maximize"}
+            {maximized ? <><Minimize2 className="size-3.5" strokeWidth={1.75} /> Fullscreen</> : <><Maximize2 className="size-3.5" strokeWidth={1.75} /> Maximize</>}
           </button>
         )}
-        <button onClick={() => setShowFeynman(true)} style={{ height: 32, borderRadius: 9, border: "1px solid rgba(56,189,248,0.22)", background: "rgba(56,189,248,0.07)", padding: "0 14px", fontSize: 11, fontWeight: 700, color: "#7dd3fc", cursor: "pointer", transition: "background 0.15s", flexShrink: 0 }}
-          onMouseEnter={e => (e.currentTarget.style.background = "rgba(56,189,248,0.12)")}
-          onMouseLeave={e => (e.currentTarget.style.background = "rgba(56,189,248,0.07)")}
+        <button onClick={() => setShowFeynman(true)} className="btn btn-secondary btn-sm shrink-0"
         >
-          Feynman →
+          Feynman <ArrowRight className="size-3.5" strokeWidth={1.75} />
         </button>
       </div>
 
       {/* ── node pill strip ──────────────────────────────────────────── */}
-      <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "10px 18px", borderBottom: "1px solid rgba(255,255,255,0.04)", background: "#0a0a0a", overflowX: "auto", scrollbarWidth: "none" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 6, padding: "10px 16px", borderBottom: "1px solid var(--color-line)", background: "var(--color-surface)", overflowX: "auto", scrollbarWidth: "none" }}>
         {nodes.map((n, i) => {
           const p = PAL[(n.difficulty as keyof typeof PAL) ?? "intermediate"] ?? DEFAULT_PAL;
           const active = n.id === selectedId;
@@ -691,7 +681,7 @@ export default function ConceptMap({ nodes, edges }: { nodes: ConceptNode[]; edg
                         }}>
                           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
                             <span style={{ width: 6, height: 6, borderRadius: "50%", background: pal.accent, opacity: 0.9, boxShadow: `0 0 8px ${pal.accent}` }} />
-                            <p style={{ fontSize: 9, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.13em", color: pal.text, margin: 0, opacity: 0.85 }}>📚 Video Insight</p>
+                            <p style={{ fontSize: 12, fontWeight: 500, color: "var(--color-fg-2)", margin: 0 }}>Video insight</p>
                           </div>
                           <p style={{ fontSize: 13, lineHeight: 1.6, color: "rgba(255,255,255,0.68)", margin: 0, fontWeight: 500 }}>{selected.videoInsight}</p>
                         </div>
@@ -706,7 +696,7 @@ export default function ConceptMap({ nodes, edges }: { nodes: ConceptNode[]; edg
                         }}>
                           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
                             <span style={{ width: 6, height: 6, borderRadius: "50%", background: "#ffffff", opacity: 0.6, boxShadow: "none" }} />
-                            <p style={{ fontSize: 9, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.13em", color: "rgba(255,255,255,0.7)", margin: 0, opacity: 1 }}>⚡ Practical Example</p>
+                            <p style={{ fontSize: 12, fontWeight: 500, color: "var(--color-fg-2)", margin: 0 }}>Practical example</p>
                           </div>
                           <p style={{ fontFamily: "'Monaco', 'Courier New', monospace", fontSize: 12, lineHeight: 1.6, color: "rgba(255,255,255,0.6)", margin: 0, whiteSpace: "pre-wrap", fontWeight: 500 }}>{selected.practicalExample}</p>
                         </div>
@@ -727,19 +717,14 @@ export default function ConceptMap({ nodes, edges }: { nodes: ConceptNode[]; edg
         {showFeynman && selected && (
           <div style={{ position: "fixed", inset: 0, zIndex: 100, display: "flex", justifyContent: "flex-end" }}>
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setShowFeynman(false)}
-              style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.65)", backdropFilter: "blur(6px)" }} />
+              className="backdrop" style={{ position: "fixed", inset: 0 }} />
             <motion.div initial={{ x: "100%" }} animate={{ x: 0 }} exit={{ x: "100%" }}
               transition={{ type: "spring", damping: 32, stiffness: 260 }}
-              style={{ position: "relative", width: "100%", maxWidth: 460, height: "100%", display: "flex", flexDirection: "column", borderLeft: "1px solid rgba(56,189,248,0.10)", background: "#0a0a0a", boxShadow: "-40px 0 80px rgba(0,0,0,0.9)" }}>
+              style={{ position: "relative", width: "100%", maxWidth: 460, height: "100%", display: "flex", flexDirection: "column", borderLeft: "1px solid var(--color-line-strong)", background: "var(--color-surface)", boxShadow: "var(--shadow-overlay)" }}>
               <div style={{ position: "absolute", right: 20, top: 20, zIndex: 10 }}>
-                <button onClick={() => setShowFeynman(false)}
-                  style={{ width: 34, height: 34, borderRadius: "50%", border: "1px solid rgba(255,255,255,0.07)", background: "rgba(255,255,255,0.04)", display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", color: "#555", transition: "all 0.15s" }}
-                  onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.color = "#fff"; (e.currentTarget as HTMLButtonElement).style.background = "rgba(255,255,255,0.08)"; }}
-                  onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.color = "#555"; (e.currentTarget as HTMLButtonElement).style.background = "rgba(255,255,255,0.04)"; }}
+                <button onClick={() => setShowFeynman(false)} className="btn btn-ghost btn-icon" aria-label="Close"
                 >
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} style={{ width: 13, height: 13 }}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                  </svg>
+                  <X className="size-4" strokeWidth={1.75} />
                 </button>
               </div>
               <div style={{ flex: 1, overflow: "hidden" }}>

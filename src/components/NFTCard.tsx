@@ -1,6 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
+import { CheckCircle2 } from "lucide-react";
 
 export default function NFTCard({
   topic,
@@ -13,14 +14,20 @@ export default function NFTCard({
 }) {
   return (
     <motion.div
-      initial={{ opacity: 0, y: 12, rotateX: -8 }}
-      animate={{ opacity: 1, y: 0, rotateX: 0 }}
-      transition={{ duration: 0.5 }}
-      className="rounded-2xl border border-emerald-400/30 bg-gradient-to-br from-emerald-500/15 to-cyan-500/10 p-5 shadow-[0_20px_60px_rgba(6,182,212,0.2)]"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.2 }}
+      className="rounded-lg border border-line bg-surface p-5"
     >
-      <h3 className="mb-2 text-lg font-semibold text-emerald-200">Proof Minted: {topic}</h3>
-      <p className="mb-1 text-sm text-slate-200">Tx: {txHash}</p>
-      <p className="text-xs text-slate-300">Metadata: {metadataURI}</p>
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <h3 className="text-sm font-semibold text-fg">Proof minted: {topic}</h3>
+        <span className="chip chip-success shrink-0">
+          <CheckCircle2 className="size-3" strokeWidth={2} />
+          On-chain
+        </span>
+      </div>
+      <p className="mb-1 break-all font-mono text-xs text-fg-2"><span className="font-sans text-fg-3">Tx </span>{txHash}</p>
+      <p className="break-all font-mono text-xs text-fg-2"><span className="font-sans text-fg-3">Metadata </span>{metadataURI}</p>
     </motion.div>
   );
 }

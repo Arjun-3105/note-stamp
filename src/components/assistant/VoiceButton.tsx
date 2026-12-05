@@ -1,6 +1,7 @@
 'use client';
 
 import { useVoice } from '@/hooks/useVoice';
+import { Mic, Volume2 } from 'lucide-react';
 
 export interface VoiceButtonProps {
   onTranscript: (transcript: string) => void;
@@ -36,12 +37,13 @@ export function VoiceButton({ onTranscript, responseToSpeak, disabled = false }:
     }
   };
 
-  const label = isSpeaking ? '🔊 Speaking' : isListening ? '🎤 Listening…' : '🎤 Voice';
+  const label = isSpeaking ? 'Speaking' : isListening ? 'Listening…' : 'Voice';
+  const Icon = isSpeaking ? Volume2 : Mic;
   const color = isSpeaking
-    ? 'bg-purple-600 hover:bg-purple-700'
+    ? 'bg-accent-soft text-accent-fg border-transparent hover:bg-accent/20'
     : isListening
-    ? 'bg-red-600 hover:bg-red-700 animate-pulse'
-    : 'bg-slate-700 hover:bg-slate-600';
+    ? 'bg-danger-soft text-danger border-danger/25 hover:bg-danger/20'
+    : 'btn-secondary';
 
   return (
     <button
@@ -49,8 +51,9 @@ export function VoiceButton({ onTranscript, responseToSpeak, disabled = false }:
       onClick={handleToggle}
       disabled={disabled && !isListening && !isSpeaking}
       title={isListening ? 'Stop listening' : isSpeaking ? 'Stop speaking' : 'Start voice input'}
-      className={`rounded-lg px-3 py-2 text-white text-sm font-medium transition-all ${color} disabled:opacity-40 disabled:cursor-not-allowed select-none`}
+      className={`btn ${color} select-none`}
     >
+      <Icon strokeWidth={1.75} />
       {label}
     </button>
   );

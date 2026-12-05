@@ -1,5 +1,7 @@
 'use client';
 
+import { ArrowRight, CircleCheck, PenLine } from 'lucide-react';
+
 export interface CorrectionData {
   original: string;
   corrected: string;
@@ -15,29 +17,31 @@ export function CorrectionDiff({ correction }: CorrectionDiffProps) {
   const isCorrect = correction.original.trim() === correction.corrected.trim();
 
   return (
-    <div className="mt-3 rounded-xl border border-slate-700 overflow-hidden text-sm">
+    <div className="mt-3 rounded-md border border-line bg-surface overflow-hidden text-sm">
       {/* Header */}
       <div
-        className={`px-4 py-2 font-semibold text-xs uppercase tracking-wider ${
+        className={`px-4 py-2 font-medium text-xs flex items-center gap-1.5 border-b border-line ${
           isCorrect
-            ? 'bg-emerald-900/50 text-emerald-300'
-            : 'bg-amber-900/40 text-amber-300'
+            ? 'bg-success-soft text-success'
+            : 'bg-warn-soft text-warn'
         }`}
       >
-        {isCorrect ? '✅ Looks correct!' : '✏️ Corrections suggested'}
+        {isCorrect
+          ? <><CircleCheck className="size-3.5" strokeWidth={1.75} />Looks correct</>
+          : <><PenLine className="size-3.5" strokeWidth={1.75} />Corrections suggested</>}
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-slate-700">
+      <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-line">
         {/* Original */}
-        <div className="p-4 bg-red-950/20">
-          <p className="text-xs text-red-400 font-medium mb-2">Original</p>
-          <p className="text-slate-300 whitespace-pre-wrap leading-relaxed">{correction.original}</p>
+        <div className="p-4">
+          <p className="text-xs text-danger font-medium mb-2">Original</p>
+          <p className="text-fg-2 whitespace-pre-wrap leading-relaxed">{correction.original}</p>
         </div>
 
         {/* Corrected */}
-        <div className="p-4 bg-emerald-950/20">
-          <p className="text-xs text-emerald-400 font-medium mb-2">Corrected</p>
-          <p className="text-slate-300 whitespace-pre-wrap leading-relaxed">
+        <div className="p-4">
+          <p className="text-xs text-success font-medium mb-2">Corrected</p>
+          <p className="text-fg-2 whitespace-pre-wrap leading-relaxed">
             {correction.corrected || correction.original}
           </p>
         </div>
@@ -45,20 +49,20 @@ export function CorrectionDiff({ correction }: CorrectionDiffProps) {
 
       {/* Feedback */}
       {correction.feedback && (
-        <div className="px-4 py-3 border-t border-slate-700 bg-slate-800/50">
-          <p className="text-xs text-slate-400 font-medium mb-1">Feedback</p>
-          <p className="text-slate-300 text-sm leading-relaxed">{correction.feedback}</p>
+        <div className="px-4 py-3 border-t border-line">
+          <p className="text-xs text-fg-3 font-medium mb-1">Feedback</p>
+          <p className="text-fg-2 text-sm leading-relaxed">{correction.feedback}</p>
         </div>
       )}
 
       {/* Improvements list */}
       {correction.improvements && correction.improvements.length > 0 && (
-        <div className="px-4 py-3 border-t border-slate-700 bg-slate-800/30">
-          <p className="text-xs text-slate-400 font-medium mb-2">Improvements made</p>
+        <div className="px-4 py-3 border-t border-line">
+          <p className="text-xs text-fg-3 font-medium mb-2">Improvements made</p>
           <ul className="space-y-1">
             {correction.improvements.map((item, i) => (
-              <li key={i} className="flex items-start gap-2 text-slate-300 text-sm">
-                <span className="text-emerald-400 mt-0.5 shrink-0">→</span>
+              <li key={i} className="flex items-start gap-2 text-fg-2 text-sm">
+                <ArrowRight className="size-3.5 text-fg-3 mt-1 shrink-0" strokeWidth={1.75} />
                 <span>{item}</span>
               </li>
             ))}

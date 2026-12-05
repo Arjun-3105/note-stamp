@@ -595,26 +595,26 @@ export function MathWhiteboard({ sourceId, workspaceId }: MathWhiteboardProps) {
   };
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '1fr 360px', gap: 0, height: '100%', background: '#0f1117', borderRadius: 12, overflow: 'hidden', border: '1px solid rgba(255,255,255,0.08)' }}>
+    <div style={{ display: 'grid', gridTemplateColumns: '1fr 360px', gap: 0, height: '100%', background: 'var(--color-surface)', borderRadius: 'var(--radius-lg)', overflow: 'hidden', border: '1px solid var(--color-line)' }}>
       {/* Left: Steps */}
       <div style={{ padding: 20, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
         {/* Problem context */}
         <div>
-          <label style={{ fontSize: 11, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Problem Statement</label>
+          <label style={{ fontSize: 12, fontWeight: 500, color: 'var(--color-fg-3)' }}>Problem statement</label>
           <textarea
             value={problemContext}
             onChange={e => setProblemContext(e.target.value)}
             placeholder="Describe the problem (e.g. 'Solve for x: 2x + 4 = 12')"
             style={{
               width: '100%', marginTop: 6, padding: '8px 12px',
-              background: 'rgba(255,255,255,0.05)', border: '1px solid rgba(255,255,255,0.1)',
-              borderRadius: 8, color: '#e2e8f0', fontSize: 13, resize: 'vertical', minHeight: 60,
+              background: 'var(--color-raised)', border: '1px solid var(--color-line-strong)',
+              borderRadius: 'var(--radius-sm)', color: 'var(--color-fg)', fontSize: 13, resize: 'vertical', minHeight: 60,
               fontFamily: 'inherit',
             }}
           />
         </div>
 
-        <div style={{ fontSize: 11, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em', marginTop: 4 }}>
+        <div style={{ fontSize: 12, fontWeight: 500, color: 'var(--color-fg-3)', marginTop: 4 }}>
           Solution Steps
         </div>
 
@@ -622,21 +622,21 @@ export function MathWhiteboard({ sourceId, workspaceId }: MathWhiteboardProps) {
           <div
             key={index}
             style={{
-              borderRadius: 10,
-              border: `1.5px solid ${
-                step.verifiedCorrect === true ? 'rgba(52,211,153,0.5)' :
-                step.verifiedCorrect === false ? 'rgba(248,113,113,0.5)' :
-                'rgba(255,255,255,0.1)'
+              borderRadius: 'var(--radius-md)',
+              border: `1px solid ${
+                step.verifiedCorrect === true ? 'rgb(76 183 130 / 0.35)' :
+                step.verifiedCorrect === false ? 'rgb(229 99 107 / 0.35)' :
+                'var(--color-line)'
               }`,
               padding: '12px 14px',
-              background: step.verifiedCorrect === true ? 'rgba(52,211,153,0.05)' :
-                step.verifiedCorrect === false ? 'rgba(248,113,113,0.05)' :
-                'rgba(255,255,255,0.03)',
+              background: step.verifiedCorrect === true ? 'var(--color-success-soft)' :
+                step.verifiedCorrect === false ? 'var(--color-danger-soft)' :
+                'var(--color-raised)',
               transition: 'border-color 0.2s, background 0.2s',
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-              <span style={{ fontSize: 11, color: '#64748b' }}>
+              <span style={{ fontSize: 12, color: 'var(--color-fg-3)', fontVariantNumeric: 'tabular-nums' }}>
                 Step {index + 1} {index === 0 ? '(given)' : ''}
               </span>
               <div style={{ display: 'flex', gap: 6 }}>
@@ -646,8 +646,8 @@ export function MathWhiteboard({ sourceId, workspaceId }: MathWhiteboardProps) {
                     disabled={step.checking || !step.latex.trim()}
                     style={{
                       padding: '3px 10px', borderRadius: 6, border: 'none', cursor: 'pointer',
-                      background: step.checking ? 'rgba(124,92,255,0.15)' : 'rgba(124,92,255,0.25)',
-                      color: '#c4b5fd', fontSize: 11,
+                      background: 'var(--color-accent-soft)',
+                      color: 'var(--color-accent-fg)', fontSize: 11, fontWeight: 500,
                     }}
                   >
                     {step.checking ? 'Checking...' : '✓ Check Step'}
@@ -658,7 +658,7 @@ export function MathWhiteboard({ sourceId, workspaceId }: MathWhiteboardProps) {
                     onClick={() => removeStep(index)}
                     style={{
                       padding: '3px 8px', borderRadius: 6, border: 'none', cursor: 'pointer',
-                      background: 'rgba(248,113,113,0.1)', color: '#f87171', fontSize: 11,
+                      background: 'var(--color-danger-soft)', color: 'var(--color-danger)', fontSize: 11,
                     }}
                   >✕</button>
                 )}
@@ -673,14 +673,14 @@ export function MathWhiteboard({ sourceId, workspaceId }: MathWhiteboardProps) {
               autoFocus={index === 0}
               style={{
                 width: '100%', padding: '8px 10px',
-                background: 'rgba(255,255,255,0.07)',
-                border: '1px solid rgba(255,255,255,0.12)',
-                borderRadius: 6, color: '#e2e8f0', fontSize: 14,
+                background: 'var(--color-surface)',
+                border: '1px solid var(--color-line-strong)',
+                borderRadius: 'var(--radius-sm)', color: 'var(--color-fg)', fontSize: 14,
                 fontFamily: 'monospace', outline: 'none',
               }}
             />
             {mathLiveLoaded && (
-              <div style={{ fontSize: 10, color: '#475569', marginTop: 4 }}>MathLive ready — KaTeX preview below</div>
+              <div style={{ fontSize: 11, color: 'var(--color-fg-3)', marginTop: 4 }}>MathLive ready — KaTeX preview below</div>
             )}
 
             {/* KaTeX render */}
@@ -695,15 +695,15 @@ export function MathWhiteboard({ sourceId, workspaceId }: MathWhiteboardProps) {
             {step.verifiedCorrect === false && step.explanation && (
               <div style={{
                 marginTop: 8, padding: '8px 12px', borderRadius: 6,
-                background: 'rgba(248,113,113,0.08)', border: '1px solid rgba(248,113,113,0.2)',
-                fontSize: 12, color: '#fca5a5', lineHeight: 1.6,
+                background: 'var(--color-danger-soft)', border: '1px solid rgb(229 99 107 / 0.25)',
+                fontSize: 12, color: 'var(--color-danger)', lineHeight: 1.6,
               }}>
                 ⚠️ {step.explanation}
               </div>
             )}
 
             {step.verifiedCorrect === true && (
-              <div style={{ marginTop: 6, fontSize: 11, color: '#34d399' }}>✓ Algebraically correct</div>
+              <div style={{ marginTop: 6, fontSize: 11, color: 'var(--color-success)' }}>✓ Algebraically correct</div>
             )}
           </div>
         ))}
@@ -711,8 +711,8 @@ export function MathWhiteboard({ sourceId, workspaceId }: MathWhiteboardProps) {
         <button
           onClick={addStep}
           style={{
-            padding: '8px 0', borderRadius: 8, border: '1.5px dashed rgba(255,255,255,0.15)',
-            background: 'transparent', color: '#64748b', fontSize: 13, cursor: 'pointer',
+            padding: '8px 0', borderRadius: 'var(--radius-sm)', border: '1px dashed var(--color-line-strong)',
+            background: 'transparent', color: 'var(--color-fg-2)', fontSize: 13, cursor: 'pointer',
             transition: 'border-color 0.2s, color 0.2s',
           }}
         >
@@ -722,9 +722,9 @@ export function MathWhiteboard({ sourceId, workspaceId }: MathWhiteboardProps) {
 
       {/* Right: Desmos graph + freeform box */}
       <div style={{ borderLeft: '1px solid rgba(255,255,255,0.07)', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-        <div style={{ padding: '12px 12px 10px', borderBottom: '1px solid rgba(255,255,255,0.07)', display: 'flex', flexDirection: 'column', gap: 8, background: 'rgba(255,255,255,0.02)' }}>
+        <div style={{ padding: '12px 12px 10px', borderBottom: '1px solid var(--color-line)', display: 'flex', flexDirection: 'column', gap: 8, background: 'var(--color-surface)' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <span style={{ fontSize: 11, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Graph</span>
+            <span style={{ fontSize: 12, fontWeight: 500, color: 'var(--color-fg-3)' }}>Graph</span>
             <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
               {graphPinned && <span style={{ fontSize: 10, color: '#f59e0b', background: 'rgba(245,158,11,0.15)', padding: '2px 6px', borderRadius: 4 }}>pinned</span>}
               <button onClick={() => setZoomOpen(true)} title="Open graph in zoom (Esc to close)" style={{ padding: '3px 8px', borderRadius: 6, border: '1px solid rgba(124,92,255,0.3)', background: 'rgba(124,92,255,0.12)', color: '#c4b5fd', fontSize: 10, cursor: 'pointer' }}>⛶ Zoom</button>
@@ -733,28 +733,28 @@ export function MathWhiteboard({ sourceId, workspaceId }: MathWhiteboardProps) {
           {[0,1,2].map(i => (
             <div key={i} style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
               <span style={{ width: 10, height: 10, borderRadius: 999, background: EQ_COLORS[i], flexShrink: 0 }} />
-              <span style={{ fontSize: 10, color: selectedEq === i ? '#fff' : '#64748b', minWidth: 22 }}>Eq{i+1}</span>
+              <span style={{ fontSize: 11, color: selectedEq === i ? 'var(--color-fg)' : 'var(--color-fg-3)', minWidth: 22 }}>Eq{i+1}</span>
               <input
                 value={equations[i]}
                 onChange={e => { setGraphPinned(true); updateEquation(i, e.target.value); }}
                 onFocus={() => setSelectedEq(i)}
                 placeholder={i===0 ? "y=x^2+2x" : i===1 ? "y=2x+1 (for intersection)" : "x^2+y^2=25"}
                 style={{
-                  flex: 1, padding: '6px 8px', background: selectedEq === i ? 'rgba(124,92,255,0.10)' : 'rgba(255,255,255,0.07)',
-                  border: selectedEq === i ? `1px solid ${EQ_COLORS[i]}` : '1px solid rgba(255,255,255,0.12)',
-                  borderRadius: 6, color: '#e2e8f0', fontSize: 12, fontFamily: 'monospace', outline: 'none',
+                  flex: 1, padding: '6px 8px', background: selectedEq === i ? 'var(--color-raised)' : 'var(--color-surface)',
+                  border: selectedEq === i ? `1px solid ${EQ_COLORS[i]}` : '1px solid var(--color-line-strong)',
+                  borderRadius: 'var(--radius-sm)', color: 'var(--color-fg)', fontSize: 12, fontFamily: 'monospace', outline: 'none',
                 }}
               />
               <button onClick={() => updateEquation(i, '')} style={{ padding: '3px 6px', borderRadius: 6, border: '1px solid rgba(255,255,255,0.10)', background: 'rgba(255,255,255,0.06)', color: '#64748b', fontSize: 10, cursor: 'pointer' }}>✕</button>
             </div>
           ))}
           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-            <span style={{ fontSize: 10, color: '#64748b' }}>Selected: <b style={{ color: EQ_COLORS[selectedEq] }}>Eq{selectedEq+1}</b> — actions below target it</span>
+            <span style={{ fontSize: 11, color: 'var(--color-fg-3)' }}>Selected: <b style={{ color: EQ_COLORS[selectedEq] }}>Eq{selectedEq+1}</b> — actions below target it</span>
             <button onClick={() => setGraphPinned(p=>!p)} title={graphPinned ? 'Unpin — steps won\'t overwrite Eq1' : 'Pinned — steps won\'t overwrite Eq1'} style={{ marginLeft: 'auto', padding: '3px 8px', borderRadius: 6, border: '1px solid rgba(255,255,255,0.12)', background: graphPinned ? 'rgba(245,158,11,0.15)' : 'rgba(255,255,255,0.06)', color: graphPinned ? '#f59e0b' : '#94a3b8', fontSize: 10, cursor: 'pointer' }}>{graphPinned ? 'Unpin' : 'Pin'}</button>
             <button onClick={() => { setEquations(['','','']); setIntersections([]); setShowRoots({}); clearLayers(); ['eq1','eq2','eq3','main'].forEach(id=>{try{desmosRef.current?.removeExpression({id});}catch{}}); for(let i=0;i<6;i++) try{desmosRef.current?.removeExpression({id:`inter-${i}`});}catch{} for(let s=0;s<3;s++) for(let k=0;k<6;k++) try{desmosRef.current?.removeExpression({id:`root-${s}-${k}`});}catch{} }} style={{ padding: '3px 8px', borderRadius: 6, border: '1px solid rgba(248,113,113,0.25)', background: 'rgba(248,113,113,0.10)', color: '#fca5a5', fontSize: 10, cursor: 'pointer' }}>Clear all</button>
           </div>
-          <div style={{ fontSize: 10, color: '#475569', lineHeight: 1.4 }}>
-            3 max — Desmos shows intersections visually. Use <code style={{ color: '#94a3b8' }}>Find Intersections</code> to mark them.
+          <div style={{ fontSize: 11, color: 'var(--color-fg-3)', lineHeight: 1.4 }}>
+            3 max — Desmos shows intersections visually. Use <code style={{ color: 'var(--color-fg-2)' }}>Find Intersections</code> to mark them.
           </div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {[
@@ -777,14 +777,14 @@ export function MathWhiteboard({ sourceId, workspaceId }: MathWhiteboardProps) {
             </div>
           )}
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 2 }}>
-            <span style={{ fontSize: 10, color: '#64748b', alignSelf: 'center' }}>Shade Eq{selectedEq+1}:</span>
+            <span style={{ fontSize: 11, color: 'var(--color-fg-3)', alignSelf: 'center' }}>Shade Eq{selectedEq+1}:</span>
             <button onClick={() => shadeForCurrent('above')} style={{ padding: '3px 8px', borderRadius: 20, border: `1px solid ${EQ_COLORS[selectedEq]}`, background: activeShades['above-'+selectedEq] ? EQ_COLORS[selectedEq] : `${EQ_COLORS[selectedEq]}20`, color: activeShades['above-'+selectedEq] ? '#fff' : EQ_COLORS[selectedEq], fontSize: 11, cursor: 'pointer' }}>{activeShades['above-'+selectedEq] ? '✓ Above' : 'Above'}</button>
             <button onClick={() => shadeForCurrent('below')} style={{ padding: '3px 8px', borderRadius: 20, border: `1px solid ${EQ_COLORS[selectedEq]}`, background: activeShades['below-'+selectedEq] ? EQ_COLORS[selectedEq] : `${EQ_COLORS[selectedEq]}20`, color: activeShades['below-'+selectedEq] ? '#fff' : EQ_COLORS[selectedEq], fontSize: 11, cursor: 'pointer' }}>{activeShades['below-'+selectedEq] ? '✓ Below' : 'Below'}</button>
             <button onClick={() => shadeForCurrent('between')} style={{ padding: '3px 8px', borderRadius: 20, border: `1px solid ${EQ_COLORS[selectedEq]}`, background: activeShades['between-'+selectedEq] ? EQ_COLORS[selectedEq] : `${EQ_COLORS[selectedEq]}20`, color: activeShades['between-'+selectedEq] ? '#fff' : EQ_COLORS[selectedEq], fontSize: 11, cursor: 'pointer' }}>{activeShades['between-'+selectedEq] ? '✓ 0↔curve' : '0↔curve'}</button>
             <button onClick={clearLayers} style={{ padding: '3px 8px', borderRadius: 20, border: '1px solid rgba(248,113,113,0.25)', background: 'rgba(248,113,113,0.10)', color: '#fca5a5', fontSize: 11, cursor: 'pointer' }}>Clear shade</button>
           </div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 10, color: '#64748b', alignSelf: 'center' }}>Eq{selectedEq+1} actions:</span>
+            <span style={{ fontSize: 11, color: 'var(--color-fg-3)', alignSelf: 'center' }}>Eq{selectedEq+1} actions:</span>
             <button onClick={toggleDerivative} style={{ padding: '3px 8px', borderRadius: 20, border: `1px solid ${EQ_COLORS[selectedEq]}`, background: activeShades['deriv-'+selectedEq] ? EQ_COLORS[selectedEq] : `${EQ_COLORS[selectedEq]}20`, color: activeShades['deriv-'+selectedEq] ? '#fff' : EQ_COLORS[selectedEq], fontSize: 11, cursor: 'pointer' }}>{activeShades['deriv-'+selectedEq] ? '✓ Deriv' : 'Derivative'}</button>
             <button onClick={toggleTangent} style={{ padding: '3px 8px', borderRadius: 20, border: `1px solid ${EQ_COLORS[selectedEq]}`, background: activeShades['tang-'+selectedEq] ? EQ_COLORS[selectedEq] : `${EQ_COLORS[selectedEq]}20`, color: activeShades['tang-'+selectedEq] ? '#fff' : EQ_COLORS[selectedEq], fontSize: 11, cursor: 'pointer' }}>{activeShades['tang-'+selectedEq] ? '✓ Tangent' : 'Tangent x₀'}</button>
             <button onClick={toggleRoots} style={{ padding: '3px 8px', borderRadius: 20, border: `1px solid ${EQ_COLORS[selectedEq]}`, background: showRoots[selectedEq] ? EQ_COLORS[selectedEq] : `${EQ_COLORS[selectedEq]}20`, color: showRoots[selectedEq] ? '#fff' : EQ_COLORS[selectedEq], fontSize: 11, cursor: 'pointer' }}>{showRoots[selectedEq] ? '✓ Roots' : 'Roots'}</button>
@@ -792,7 +792,7 @@ export function MathWhiteboard({ sourceId, workspaceId }: MathWhiteboardProps) {
             <button onClick={toggleExtrema} style={{ padding: '3px 8px', borderRadius: 20, border: `1px solid ${EQ_COLORS[selectedEq]}`, background: activeShades['ext-'+selectedEq] ? EQ_COLORS[selectedEq] : `${EQ_COLORS[selectedEq]}20`, color: activeShades['ext-'+selectedEq] ? '#fff' : EQ_COLORS[selectedEq], fontSize: 11, cursor: 'pointer' }}>{activeShades['ext-'+selectedEq] ? '✓ Extrema' : 'Extrema'}</button>
           </div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 10, color: '#64748b', alignSelf: 'center' }}>More:</span>
+            <span style={{ fontSize: 11, color: 'var(--color-fg-3)', alignSelf: 'center' }}>More:</span>
             <button onClick={toggleIntegral} style={{ padding: '3px 8px', borderRadius: 20, border: `1px solid ${EQ_COLORS[selectedEq]}`, background: activeShades['int-'+selectedEq] ? EQ_COLORS[selectedEq] : `${EQ_COLORS[selectedEq]}20`, color: activeShades['int-'+selectedEq] ? '#fff' : EQ_COLORS[selectedEq], fontSize: 11, cursor: 'pointer' }}>{activeShades['int-'+selectedEq] ? '✓ Integral' : 'Integral a→b'}</button>
             <button onClick={toggleAreaBetween} style={{ padding: '3px 8px', borderRadius: 20, border: `1px solid ${EQ_COLORS[selectedEq]}`, background: activeShades['area-between'] ? EQ_COLORS[selectedEq] : `${EQ_COLORS[selectedEq]}20`, color: activeShades['area-between'] ? '#fff' : EQ_COLORS[selectedEq], fontSize: 11, cursor: 'pointer' }}>{activeShades['area-between'] ? '✓ Area↔' : 'Area between'}</button>
           </div>
@@ -801,19 +801,19 @@ export function MathWhiteboard({ sourceId, workspaceId }: MathWhiteboardProps) {
           {desmosLoaded ? (
             <div ref={desmosContainerRef} style={{ width: '100%', height: '100%' }} />
           ) : (
-            <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#475569', fontSize: 12 }}>
+            <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--color-fg-3)', fontSize: 12 }}>
               Loading Desmos...
             </div>
           )}
         </div>
       </div>
       {zoomOpen && (
-        <div onClick={e => { if (e.target === e.currentTarget) setZoomOpen(false); }} style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(0,0,0,0.85)', display: 'flex', flexDirection: 'column', padding: 16 }}>
+        <div onClick={e => { if (e.target === e.currentTarget) setZoomOpen(false); }} style={{ position: 'fixed', inset: 0, zIndex: 50, display: 'flex', flexDirection: 'column', padding: 16 }} className="backdrop">
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-            <span style={{ color: '#e2e8f0', fontSize: 13, fontWeight: 600 }}>Graph — Zoom (Esc or click outside to close)</span>
-            <button onClick={() => setZoomOpen(false)} style={{ padding: '6px 14px', borderRadius: 8, border: 'none', background: '#7C5CFF', color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>✕ Close</button>
+            <span style={{ color: 'var(--color-fg)', fontSize: 13, fontWeight: 600 }}>Graph — Zoom (Esc or click outside to close)</span>
+            <button onClick={() => setZoomOpen(false)} className="btn btn-secondary">Close</button>
           </div>
-          <div ref={zoomContainerRef} style={{ flex: 1, background: '#fff', borderRadius: 12, overflow: 'hidden', minHeight: 400 }} />
+          <div ref={zoomContainerRef} style={{ flex: 1, background: '#fff', borderRadius: 'var(--radius-lg)', overflow: 'hidden', minHeight: 400 }} />
         </div>
       )}
     </div>

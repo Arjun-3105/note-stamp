@@ -7,6 +7,7 @@ import Placeholder from '@tiptap/extension-placeholder';
 import { useEffect, useState, useCallback } from 'react';
 import { BubbleMenu } from './BubbleMenu';
 import { SlashCommands } from './SlashCommands';
+import { Bold, Heading1, Heading2, Italic, List, ListOrdered, TextQuote } from 'lucide-react';
 
 export interface TiptapEditorProps {
   initialContent?: string;
@@ -78,15 +79,15 @@ export function TiptapEditor({
   }
 
   return (
-    <div className="prose prose-sm max-w-none">
+    <div className="max-w-none">
       {/* Toolbar */}
-      <div className="border-b border-gray-200 rounded-t-lg bg-gray-50 p-3 flex items-center gap-2 flex-wrap">
+      <div className="border border-line rounded-t-lg bg-surface px-2 py-1.5 flex items-center gap-0.5 flex-wrap">
         <ToolbarButton
           isActive={editor.isActive('bold')}
           onClick={() => editor.chain().focus().toggleBold().run()}
           title="Bold (Ctrl+B)"
         >
-          <strong>B</strong>
+          <Bold strokeWidth={1.75} />
         </ToolbarButton>
 
         <ToolbarButton
@@ -94,17 +95,17 @@ export function TiptapEditor({
           onClick={() => editor.chain().focus().toggleItalic().run()}
           title="Italic (Ctrl+I)"
         >
-          <em>I</em>
+          <Italic strokeWidth={1.75} />
         </ToolbarButton>
 
-        <div className="w-px h-6 bg-gray-300" />
+        <div className="w-px h-4 bg-line mx-1" />
 
         <ToolbarButton
           isActive={editor.isActive('heading', { level: 1 })}
           onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
           title="Heading 1"
         >
-          H1
+          <Heading1 strokeWidth={1.75} />
         </ToolbarButton>
 
         <ToolbarButton
@@ -112,17 +113,17 @@ export function TiptapEditor({
           onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
           title="Heading 2"
         >
-          H2
+          <Heading2 strokeWidth={1.75} />
         </ToolbarButton>
 
-        <div className="w-px h-6 bg-gray-300" />
+        <div className="w-px h-4 bg-line mx-1" />
 
         <ToolbarButton
           isActive={editor.isActive('bulletList')}
           onClick={() => editor.chain().focus().toggleBulletList().run()}
           title="Bullet List"
         >
-          •
+          <List strokeWidth={1.75} />
         </ToolbarButton>
 
         <ToolbarButton
@@ -130,7 +131,7 @@ export function TiptapEditor({
           onClick={() => editor.chain().focus().toggleOrderedList().run()}
           title="Numbered List"
         >
-          1.
+          <ListOrdered strokeWidth={1.75} />
         </ToolbarButton>
 
         <ToolbarButton
@@ -138,12 +139,12 @@ export function TiptapEditor({
           onClick={() => editor.chain().focus().toggleBlockquote().run()}
           title="Quote"
         >
-          "
+          <TextQuote strokeWidth={1.75} />
         </ToolbarButton>
 
         <div className="flex-1" />
 
-        <div className="text-xs text-gray-600">
+        <div className="text-xs text-fg-3 tabular-nums pr-1">
           {wordCount} words
           {lastSaved && ` • Saved ${formatTime(lastSaved)}`}
           {isSaving && ' • Saving...'}
@@ -151,11 +152,11 @@ export function TiptapEditor({
       </div>
 
       {/* Editor with Bubble Menu */}
-      <div className="border border-t-0 border-gray-200 rounded-b-lg bg-white min-h-96">
+      <div className="border border-t-0 border-line rounded-b-lg bg-canvas min-h-96">
         {editor && <BubbleMenu editor={editor} sourceId={sourceId} />}
         <EditorContent
           editor={editor}
-          className="p-4 prose prose-sm max-w-none focus:outline-none"
+          className="px-6 py-5 max-w-none focus:outline-none [&_.ProseMirror]:outline-none [&_.ProseMirror]:text-fg [&_.ProseMirror]:leading-7"
         />
       </div>
     </div>
@@ -177,11 +178,12 @@ function ToolbarButton({
     <button
       onClick={onClick}
       title={title}
-      className={`px-3 py-1 rounded text-sm font-medium transition-colors ${
+      aria-pressed={isActive}
+      className={`btn btn-icon btn-sm ${
         isActive
-          ? 'bg-blue-600 text-white'
-          : 'bg-white text-gray-700 hover:bg-gray-100'
-      } border border-gray-300`}
+          ? 'bg-accent-soft text-accent-fg'
+          : 'btn-ghost'
+      }`}
     >
       {children}
     </button>

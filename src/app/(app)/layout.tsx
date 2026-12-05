@@ -8,7 +8,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   const [isMobileOpen, setIsMobileOpen] = useState(false);
 
   return (
-    <div className="flex h-screen overflow-hidden bg-[#fafafa] font-sans text-gray-900">
+    <div className="flex h-screen overflow-hidden bg-canvas font-sans text-fg">
       <Sidebar
         isMobileOpen={isMobileOpen}
         onMobileClose={() => setIsMobileOpen(false)}

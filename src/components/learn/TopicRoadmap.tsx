@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { Check, ChevronDown, Plus, Waypoints, Zap } from 'lucide-react';
 
 export interface RoadmapNode {
   id: string;
@@ -29,9 +30,9 @@ interface TopicRoadmapProps {
 }
 
 const DIFFICULTY_STYLES: Record<string, { bg: string; text: string; dot: string }> = {
-  beginner:     { bg: 'bg-[#42C67A]/10',   text: 'text-[#42C67A]',   dot: 'bg-[#42C67A]' },
-  intermediate: { bg: 'bg-[#3b82f6]/10',   text: 'text-[#3b82f6]',   dot: 'bg-[#3b82f6]' },
-  advanced:     { bg: 'bg-[#7C5CFF]/10', text: 'text-[#7C5CFF]', dot: 'bg-[#7C5CFF]' },
+  beginner:     { bg: 'bg-raised', text: 'text-success',   dot: 'bg-success' },
+  intermediate: { bg: 'bg-raised', text: 'text-warn',      dot: 'bg-warn' },
+  advanced:     { bg: 'bg-raised', text: 'text-accent-fg', dot: 'bg-accent' },
 };
 
 function getDifficultyStyle(d?: string) {
@@ -74,24 +75,22 @@ export function TopicRoadmap({
   const advancedNodes = groupByDifficulty('advanced');
 
   return (
-    <div className="bg-[#151922] transition-all duration-300 rounded-[20px] border border-[#252B36]">
+    <div className="bg-surface rounded-lg border border-line">
       {/* Toggle Header */}
       <button
         onClick={onToggle}
-        className="w-full flex items-center justify-between px-5 py-4 hover:bg-[#252B36]/30 transition-colors group rounded-t-[20px]"
+        className="w-full flex items-center justify-between px-5 py-3.5 hover:bg-raised transition-colors duration-150 group rounded-t-lg"
       >
         <div className="flex items-center gap-3">
-          <div className="w-7 h-7 rounded-[10px] bg-[#7C5CFF]/10 flex items-center justify-center text-[#7C5CFF] text-sm font-bold border border-[#7C5CFF]/20">
-            ⬡
-          </div>
-          <span className="text-[15px] font-bold text-[#F5F6F8]">Topic Roadmap</span>
-          <span className="text-[13px] text-[#A2A8B5] font-medium ml-2">
+          <Waypoints className="size-4 text-fg-2" strokeWidth={1.75} />
+          <span className="text-sm font-semibold text-fg">Topic roadmap</span>
+          <span className="text-xs text-fg-3 ml-1 tabular-nums">
             {nodes.length} concepts
             {completedCount > 0 && (
-              <span className="ml-2 text-[#42C67A] font-bold">· {completedCount}/{nodes.length} done ({progressPct}%)</span>
+              <span className="ml-1 text-fg-2">· {completedCount}/{nodes.length} done ({progressPct}%)</span>
             )}
             {selectedNodeId && (
-              <span className="ml-2 text-[#7C5CFF] font-semibold">
+              <span className="ml-1 text-fg-2">
                 · {nodes.find(n => n.id === selectedNodeId)?.label}
               </span>
             )}
@@ -99,59 +98,57 @@ export function TopicRoadmap({
         </div>
         <div className="flex items-center gap-3">
           {selectedNodeId && (
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#7C5CFF] bg-[#7C5CFF]/10 px-2.5 py-1 rounded-[10px] border border-[#7C5CFF]/20">
+            <span className="chip chip-accent">
               Topic selected
             </span>
           )}
-          <svg
-            className={`w-5 h-5 text-[#A2A8B5] group-hover:text-[#F5F6F8] transition-all duration-200 ${isOpen ? 'rotate-180' : ''}`}
-            fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}
-          >
-            <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
-          </svg>
+          <ChevronDown
+            className={`size-4 text-fg-3 group-hover:text-fg transition-transform duration-150 ${isOpen ? 'rotate-180' : ''}`}
+            strokeWidth={1.75}
+          />
         </div>
       </button>
 
       {/* Roadmap Body */}
       {isOpen && (
-        <div className="px-5 pb-5 overflow-y-auto border-t border-[#252B36]" style={{ maxHeight: '360px' }}>
+        <div className="px-5 pb-5 overflow-y-auto border-t border-line" style={{ maxHeight: '360px' }}>
           {/* Progress bar */}
           {nodes.length > 0 && (
             <div className="mt-4 mb-3">
               <div className="flex items-center justify-between mb-1.5">
-                <span className="text-[11px] font-bold uppercase tracking-widest text-[#A2A8B5]">Your progress</span>
-                <span className="text-[11px] font-bold text-[#42C67A]">{completedCount}/{nodes.length} topics</span>
+                <span className="text-xs font-medium text-fg-3">Your progress</span>
+                <span className="text-xs text-fg-2 tabular-nums">{completedCount}/{nodes.length} topics</span>
               </div>
-              <div className="h-1.5 rounded-full bg-[#0F1115] border border-[#252B36] overflow-hidden">
-                <div className="h-full bg-[#42C67A] transition-all" style={{ width: `${progressPct}%` }} />
+              <div className="progress-track">
+                <div className="progress-fill green" style={{ width: `${progressPct}%` }} />
               </div>
             </div>
           )}
           {/* Legend */}
-          <div className="flex items-center gap-4 mb-5 mt-4 text-[13px] font-medium text-[#A2A8B5]">
+          <div className="flex items-center gap-4 mb-5 mt-4 text-xs text-fg-2">
             {['beginner', 'intermediate', 'advanced'].map(d => {
               const s = getDifficultyStyle(d);
               return (
                 <span key={d} className="flex items-center gap-1.5">
-                  <span className={`w-2.5 h-2.5 rounded-full ${s.dot}`} />
+                  <span className={`size-1.5 rounded-full ${s.dot}`} />
                   <span className="capitalize">{d}</span>
                 </span>
               );
             })}
-            <span className="ml-auto text-[#A2A8B5]/60 italic text-[12px]">Click to focus AI • Check to mark done</span>
+            <span className="ml-auto text-fg-3">Click to focus AI · check to mark done</span>
           </div>
 
           {/* Nodes by layer */}
           {[
             { label: 'Foundation', nodes: beginnerNodes },
-            { label: 'Core Concepts', nodes: intermediateNodes },
+            { label: 'Core concepts', nodes: intermediateNodes },
             { label: 'Advanced', nodes: advancedNodes },
           ].map(layer => layer.nodes.length > 0 && (
             <div key={layer.label} className="mb-4">
-              <div className="text-[11px] uppercase tracking-widest text-[#A2A8B5]/60 font-bold mb-2.5 px-1">
+              <div className="text-xs text-fg-3 font-medium mb-2 px-0.5">
                 {layer.label}
               </div>
-              <div className="flex flex-wrap gap-2.5">
+              <div className="flex flex-wrap gap-2">
                 {layer.nodes.map(node => {
                   const style = getDifficultyStyle(node.difficulty);
                   const isSelected = node.id === selectedNodeId;
@@ -164,17 +161,17 @@ export function TopicRoadmap({
                     <div
                       key={node.id}
                       className={`
-                        relative group/node flex items-center gap-1.5 px-2.5 py-2 rounded-[14px] border text-left
-                        transition-all duration-150 shadow-sm
+                        relative group/node flex items-center gap-1.5 pl-2.5 pr-1.5 py-1.5 rounded-sm border text-left
+                        transition-colors duration-150
                         ${isSelected
-                          ? 'bg-[#7C5CFF] border-[#7C5CFF] shadow-md shadow-[#7C5CFF]/20'
+                          ? 'bg-accent-soft border-accent'
                           : isCompleted
-                          ? 'bg-[#42C67A]/10 border-[#42C67A]/30 opacity-100'
+                          ? 'bg-success-soft border-success/20'
                           : isConnected
-                          ? `${style.bg} border-current/30 opacity-90`
+                          ? `${style.bg} border-line-strong`
                           : isDimmed
-                          ? 'bg-[#0F1115] border-[#252B36] opacity-50'
-                          : `${style.bg} border-transparent hover:border-current/30 hover:shadow`
+                          ? 'bg-surface border-line opacity-60'
+                          : `${style.bg} border-line hover:border-line-strong hover:bg-hover`
                         }
                       `}
                     >
@@ -182,31 +179,31 @@ export function TopicRoadmap({
                         onClick={() => onSelectNode(node)}
                         onMouseEnter={() => setHoveredId(node.id)}
                         onMouseLeave={() => setHoveredId(null)}
-                        className="flex items-center gap-2 text-[13px] font-semibold flex-1 min-w-0 text-left"
+                        className="flex items-center gap-2 text-[13px] font-medium flex-1 min-w-0 text-left"
                       >
-                      <span className={`w-2 h-2 rounded-full shrink-0 ${isSelected ? 'bg-white' : isCompleted ? 'bg-[#42C67A]' : style.dot}`} />
-                      <span className={`truncate max-w-[150px] ${isCompleted ? 'text-[#42C67A]' : isSelected ? 'text-white' : 'text-[#F5F6F8]'}`}>{node.label}</span>
-                      {isCompleted && <span className="text-[10px] font-bold text-[#42C67A] ml-1">✓</span>}
+                      <span className={`size-1.5 rounded-full shrink-0 ${isCompleted ? 'bg-success' : style.dot}`} />
+                      <span className={`truncate max-w-[150px] ${isCompleted ? 'text-success' : 'text-fg'}`}>{node.label}</span>
+                      {isCompleted && <Check className="size-3.5 text-success" strokeWidth={1.75} />}
                       {isConnected && !isSelected && !isCompleted && (
-                        <span className="text-[10px] opacity-70 font-bold uppercase tracking-wider ml-1">related</span>
+                        <span className="text-[11px] text-fg-3 ml-1">related</span>
                       )}
                       </button>
                       {onToggleTopic && (
                         <button
                           onClick={(e) => { e.stopPropagation(); onToggleTopic(node.id); }}
                           title={isCompleted ? 'Mark incomplete' : 'Mark completed'}
-                          className={`w-6 h-6 rounded-full border flex items-center justify-center shrink-0 transition-all text-[11px] font-bold ${isCompleted ? 'bg-[#42C67A] border-[#42C67A] text-white' : 'bg-[#0F1115] border-[#252B36] text-[#A2A8B5] hover:border-[#42C67A]/40 hover:text-[#42C67A]'}`}
+                          className={`size-5 rounded-sm border flex items-center justify-center shrink-0 transition-colors ${isCompleted ? 'bg-success-soft border-success/30 text-success' : 'bg-surface border-line text-fg-3 hover:border-line-strong hover:text-fg'}`}
                         >
-                          {isCompleted ? '✓' : '+'}
+                          {isCompleted ? <Check className="size-3" strokeWidth={2} /> : <Plus className="size-3" strokeWidth={2} />}
                         </button>
                       )}
 
                       {/* Hover tooltip */}
                       {(isHovered || isSelected) && node.description && (
                         <div className="absolute bottom-full left-0 mb-2 w-64 z-50 pointer-events-none">
-                          <div className="bg-gray-900 border border-gray-800 rounded-xl p-3 shadow-xl text-[12px] text-gray-300 leading-relaxed">
-                            <div className="font-bold text-white mb-1.5">{node.label}</div>
-                            <div className="text-gray-400">{node.description}</div>
+                          <div className="overlay p-3 text-xs text-fg-2 leading-relaxed">
+                            <div className="font-medium text-fg mb-1">{node.label}</div>
+                            <div className="text-fg-2">{node.description}</div>
                           </div>
                         </div>
                       )}
@@ -219,16 +216,14 @@ export function TopicRoadmap({
 
           {/* Relationship hint when a topic is selected */}
           {selectedNodeId && (
-            <div className="mt-4 flex items-center gap-2 text-[12px] font-medium text-[#A2A8B5] bg-[#0F1115] p-2.5 rounded-[14px] border border-[#252B36]">
-              <svg className="w-4 h-4 text-[#7C5CFF]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
-              </svg>
+            <div className="mt-4 flex items-center gap-2 text-xs text-fg-2 pt-4 border-t border-line">
+              <Zap className="size-4 text-fg-3" strokeWidth={1.75} />
               <span>
                 {connectedIds.size > 0
                   ? `${connectedIds.size} related concepts highlighted`
                   : 'No direct connections from this node'}
                 {' · '}
-                <button onClick={() => onSelectNode({ id: '', label: '' } as RoadmapNode)} className="text-[#7C5CFF] font-bold hover:text-[#7C5CFF]/80 underline underline-offset-2 ml-1">
+                <button onClick={() => onSelectNode({ id: '', label: '' } as RoadmapNode)} className="text-accent-fg font-medium hover:underline underline-offset-2 ml-1">
                   Clear selection
                 </button>
               </span>

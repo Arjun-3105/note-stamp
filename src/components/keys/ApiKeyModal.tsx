@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { ArrowUpRight, KeyRound, X } from 'lucide-react';
 
 interface ApiKeyModalProps {
   isOpen: boolean;
@@ -145,68 +146,72 @@ export function ApiKeyModal({ isOpen, onClose, onSaved, initialMessage }: ApiKey
     }
   };
 
+  const inputCls = 'input flex-1 font-mono';
+  const testBtnCls = 'btn btn-secondary h-9 shrink-0';
+  const getLinkCls = 'inline-flex items-center gap-0.5 text-xs text-accent-fg hover:underline';
+
   return (
     <AnimatePresence>
       {isOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+        <div className="backdrop fixed inset-0 z-50 flex items-center justify-center p-4">
           <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 15 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 15 }}
-            className="w-full max-w-lg rounded-2xl bg-[#151922] border border-[#252B36] p-6 shadow-2xl text-white relative max-h-[90vh] overflow-y-auto"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 8 }}
+            transition={{ duration: 0.15, ease: 'easeOut' }}
+            className="overlay relative max-h-[90vh] w-full max-w-lg overflow-y-auto p-6 text-fg"
           >
             {/* Close button */}
             <button
               onClick={onClose}
-              className="absolute top-4 right-4 text-[#A2A8B5] hover:text-white p-1 rounded-lg transition-colors"
+              aria-label="Close"
+              className="btn btn-ghost btn-icon btn-sm absolute top-4 right-4"
             >
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <line x1="18" y1="6" x2="6" y2="18" />
-                <line x1="6" y1="6" x2="18" y2="18" />
-              </svg>
+              <X strokeWidth={1.75} />
             </button>
 
             {/* Header */}
-            <div className="flex items-center gap-3 mb-4">
-              <div className="w-10 h-10 rounded-xl bg-[#7C5CFF]/15 border border-[#7C5CFF]/30 flex items-center justify-center text-xl">
-                🔑
+            <div className="mb-5 flex items-start gap-3 pr-8">
+              <div className="grid size-8 shrink-0 place-items-center rounded-sm border border-line bg-raised text-fg-2">
+                <KeyRound className="size-4" strokeWidth={1.75} />
               </div>
               <div>
-                <h2 className="text-lg font-bold text-white">Add Your Own API Keys</h2>
-                <p className="text-xs text-[#A2A8B5]">
+                <h2 className="text-base font-semibold tracking-tight text-fg">Add Your Own API Keys</h2>
+                <p className="mt-0.5 text-[13px] text-fg-2">
                   Use your own OpenRouter or Google Gemini credits for unlimited AI learning.
                 </p>
               </div>
             </div>
 
             {/* Quota Notice Banner */}
-            <div className="bg-[#7C5CFF]/10 border border-[#7C5CFF]/20 rounded-xl p-3 mb-4 text-xs text-[#d1c4e9] leading-relaxed">
-              💡 <strong>Why add your key?</strong> When shared system AI credits run out or hit quota limits, adding your own key ensures your mind maps, quizzes, and AI tutor continue working seamlessly.
+            <div className="mb-5 rounded-md border border-line bg-raised p-3 text-xs leading-relaxed text-fg-2">
+              <strong className="font-medium text-fg">Why add your key?</strong> When shared system AI credits run out or hit quota limits, adding your own key ensures your mind maps, quizzes, and AI tutor continue working seamlessly.
             </div>
 
             {/* Status Feedback */}
             {statusMessage && (
               <div
-                className={`p-3 rounded-xl mb-4 text-xs font-medium ${
+                role="status"
+                className={`mb-5 rounded-md border p-3 text-xs ${
                   statusMessage.type === 'success'
-                    ? 'bg-emerald-500/15 border border-emerald-500/30 text-emerald-300'
+                    ? 'border-success/25 bg-success-soft text-success'
                     : statusMessage.type === 'error'
-                    ? 'bg-red-500/15 border border-red-500/30 text-red-300'
-                    : 'bg-blue-500/15 border border-blue-500/30 text-blue-300'
+                    ? 'border-danger/25 bg-danger-soft text-danger'
+                    : 'border-line-strong bg-raised text-fg-2'
                 }`}
               >
                 {statusMessage.text}
               </div>
             )}
 
-            <form onSubmit={handleSave} className="space-y-4">
+            <form onSubmit={handleSave} className="space-y-5">
               {/* OpenRouter Key */}
               <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-xs font-semibold text-white flex items-center gap-1.5">
+                <div className="mb-1.5 flex items-center justify-between">
+                  <label className="flex items-center gap-1.5 text-[13px] font-medium text-fg">
                     <span>OpenRouter API Key</span>
                     {hasExistingOpenRouter && (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-mono">
+                      <span className="chip chip-success font-mono">
                         Active: {openRouterMasked}
                       </span>
                     )}
@@ -215,9 +220,9 @@ export function ApiKeyModal({ isOpen, onClose, onSaved, initialMessage }: ApiKey
                     href="https://openrouter.ai/keys"
                     target="_blank"
                     rel="noreferrer"
-                    className="text-[11px] text-[#7C5CFF] hover:underline"
+                    className={getLinkCls}
                   >
-                    Get OpenRouter Key ↗
+                    Get OpenRouter Key <ArrowUpRight className="size-3" strokeWidth={1.75} />
                   </a>
                 </div>
                 <div className="flex gap-2">
@@ -226,34 +231,34 @@ export function ApiKeyModal({ isOpen, onClose, onSaved, initialMessage }: ApiKey
                     placeholder={hasExistingOpenRouter ? 'Enter new key to replace...' : 'sk-or-v1-...'}
                     value={openRouterKey}
                     onChange={e => setOpenRouterKey(e.target.value)}
-                    className="flex-1 bg-[#0F1115] border border-[#252B36] rounded-xl px-3 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-[#7C5CFF]"
+                    className={inputCls}
                   />
                   {openRouterKey.trim() && (
                     <button
                       type="button"
                       onClick={() => testKey('openrouter')}
                       disabled={testingOr}
-                      className="px-3 py-2 bg-[#252B36] hover:bg-[#2e3542] rounded-xl text-xs font-medium text-white transition-colors"
+                      className={testBtnCls}
                     >
                       {testingOr ? 'Testing...' : 'Test'}
                     </button>
                   )}
                 </div>
-                <p className="text-[11px] text-[#A2A8B5] mt-1">
+                <p className="mt-1.5 text-xs text-fg-3">
                   Supports Claude 3.5 Sonnet, DeepSeek V3, GPT-4o-mini, and Gemini models.
                 </p>
               </div>
 
               {/* Google Gemini Key */}
               <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-xs font-semibold text-white flex items-center gap-1.5">
+                <div className="mb-1.5 flex items-center justify-between">
+                  <label className="flex items-center gap-1.5 text-[13px] font-medium text-fg">
                     <span>Google Gemini API Key</span>
-                    <span className="text-[10px] px-1.5 py-0.5 rounded bg-[#7C5CFF]/20 text-[#a78bfa]">
+                    <span className="chip">
                       Free tier available
                     </span>
                     {hasExistingGemini && (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 font-mono">
+                      <span className="chip chip-success font-mono">
                         Active: {geminiMasked}
                       </span>
                     )}
@@ -262,9 +267,9 @@ export function ApiKeyModal({ isOpen, onClose, onSaved, initialMessage }: ApiKey
                     href="https://aistudio.google.com/app/apikey"
                     target="_blank"
                     rel="noreferrer"
-                    className="text-[11px] text-[#7C5CFF] hover:underline"
+                    className={getLinkCls}
                   >
-                    Get Free Gemini Key ↗
+                    Get Free Gemini Key <ArrowUpRight className="size-3" strokeWidth={1.75} />
                   </a>
                 </div>
                 <div className="flex gap-2">
@@ -273,32 +278,32 @@ export function ApiKeyModal({ isOpen, onClose, onSaved, initialMessage }: ApiKey
                     placeholder={hasExistingGemini ? 'Enter new key to replace...' : 'AIzaSy...'}
                     value={geminiKey}
                     onChange={e => setGeminiKey(e.target.value)}
-                    className="flex-1 bg-[#0F1115] border border-[#252B36] rounded-xl px-3 py-2 text-xs text-white placeholder-gray-500 focus:outline-none focus:border-[#7C5CFF]"
+                    className={inputCls}
                   />
                   {geminiKey.trim() && (
                     <button
                       type="button"
                       onClick={() => testKey('gemini')}
                       disabled={testingGemini}
-                      className="px-3 py-2 bg-[#252B36] hover:bg-[#2e3542] rounded-xl text-xs font-medium text-white transition-colors"
+                      className={testBtnCls}
                     >
                       {testingGemini ? 'Testing...' : 'Test'}
                     </button>
                   )}
                 </div>
-                <p className="text-[11px] text-[#A2A8B5] mt-1">
+                <p className="mt-1.5 text-xs text-fg-3">
                   100% free with Gemini Flash on Google AI Studio. Perfect emergency or primary key!
                 </p>
               </div>
 
               {/* Actions */}
-              <div className="flex items-center justify-between pt-3 border-t border-[#252B36]">
+              <div className="flex items-center justify-between border-t border-line pt-4">
                 {(hasExistingOpenRouter || hasExistingGemini) ? (
                   <button
                     type="button"
                     onClick={handleClear}
                     disabled={saving}
-                    className="text-xs text-red-400 hover:text-red-300 underline"
+                    className="btn btn-ghost btn-sm text-danger hover:text-danger"
                   >
                     Clear custom keys
                   </button>
@@ -308,14 +313,14 @@ export function ApiKeyModal({ isOpen, onClose, onSaved, initialMessage }: ApiKey
                   <button
                     type="button"
                     onClick={onClose}
-                    className="px-4 py-2 rounded-xl text-xs font-medium bg-[#252B36] text-[#A2A8B5] hover:text-white transition-colors"
+                    className="btn btn-ghost"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={saving}
-                    className="px-4 py-2 rounded-xl text-xs font-semibold bg-[#7C5CFF] text-white hover:bg-[#6c4fe0] transition-colors shadow-lg shadow-[#7C5CFF]/20"
+                    className="btn btn-primary"
                   >
                     {saving ? 'Saving...' : 'Save Keys'}
                   </button>

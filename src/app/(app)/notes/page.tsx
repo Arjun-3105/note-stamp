@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@clerk/nextjs';
+import { ArrowRight, ChevronRight, Eye, NotebookPen, Plus, Search, X } from 'lucide-react';
 
 interface SourceNoteItem {
   sourceId: string;
@@ -80,47 +81,49 @@ export default function NotesPage() {
   });
 
   return (
-    <div className="min-h-screen bg-[#fafafa] p-6 lg:p-10 font-sans text-gray-900">
-      <div className="max-w-6xl mx-auto space-y-8">
+    <div className="page text-fg">
+      <div className="space-y-6">
         {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-gray-200 pb-6">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 text-sm text-gray-500 mb-1">
-              <Link href="/dashboard" className="hover:text-indigo-600 transition-colors">
+            <div className="flex items-center gap-1.5 text-xs text-fg-3 mb-2">
+              <Link href="/dashboard" className="hover:text-fg-2 transition-colors">
                 Dashboard
               </Link>
-              <span>/</span>
-              <span className="font-semibold text-gray-800">Notes</span>
+              <ChevronRight className="size-3" strokeWidth={1.75} />
+              <span className="text-fg-2">Notes</span>
             </div>
-            <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">
+            <h1 className="text-[22px] font-semibold text-fg tracking-tight">
               My Study Notes &amp; Summaries
             </h1>
-            <p className="text-gray-600 text-sm mt-1">
+            <p className="text-fg-2 text-sm mt-1">
               Access, view, and organize notes generated across all your learning sources.
             </p>
           </div>
           <Link
             href="/workspace"
-            className="inline-flex items-center justify-center px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm transition-all shadow-sm shrink-0"
+            className="btn btn-secondary shrink-0"
           >
-            Go to Workspaces →
+            Go to Workspaces
+            <ArrowRight strokeWidth={1.75} />
           </Link>
         </div>
 
         {/* Search Bar */}
-        <div className="flex items-center gap-3 bg-white p-3 rounded-2xl border border-gray-200 shadow-sm">
-          <span className="text-gray-400 pl-2">🔍</span>
+        <div className="relative max-w-md">
+          <Search className="size-4 absolute left-3 top-1/2 -translate-y-1/2 text-fg-3 pointer-events-none" strokeWidth={1.75} />
           <input
             type="text"
             placeholder="Search notes by title or content..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full bg-transparent border-none outline-none text-sm text-gray-800 placeholder-gray-400"
+            className="input"
+            style={{ paddingLeft: 36, paddingRight: 64 }}
           />
           {searchQuery && (
             <button
               onClick={() => setSearchQuery('')}
-              className="text-xs text-gray-400 hover:text-gray-600 pr-2"
+              className="btn btn-ghost btn-sm absolute right-1 top-1/2 -translate-y-1/2"
             >
               Clear
             </button>
@@ -129,25 +132,34 @@ export default function NotesPage() {
 
         {/* Notes Content */}
         {loading ? (
-          <div className="py-16 text-center text-gray-500 text-sm">
-            Loading your study notes...
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="card space-y-3">
+                <div className="skeleton h-4 w-16" />
+                <div className="skeleton h-4 w-2/3" />
+                <div className="skeleton h-16 w-full" />
+              </div>
+            ))}
           </div>
         ) : filteredNotes.length === 0 ? (
-          <div className="py-16 text-center border-2 border-dashed border-gray-200 rounded-2xl space-y-3">
-            <span className="text-4xl block">📝</span>
-            <p className="text-gray-800 font-bold text-lg">No notes found</p>
-            <p className="text-gray-500 text-xs max-w-sm mx-auto">
+          <div className="empty-state">
+            <div className="empty-state-icon">
+              <NotebookPen className="size-4" strokeWidth={1.75} />
+            </div>
+            <p className="text-sm font-semibold text-fg">No notes found</p>
+            <p className="text-sm text-fg-2 max-w-sm mx-auto">
               Import a PDF, YouTube video, or text source into a workspace to generate and write notes.
             </p>
             <Link
               href="/import"
-              className="inline-block mt-2 px-4 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold hover:bg-indigo-700 transition-colors"
+              className="btn btn-primary mt-3"
             >
-              + Create New Note Source
+              <Plus strokeWidth={1.75} />
+              Create New Note Source
             </Link>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             {filteredNotes.map((item) => {
               const plainText = item.noteContent
                 ? item.noteContent.replace(/<[^>]*>/g, '').trim()
@@ -156,39 +168,41 @@ export default function NotesPage() {
               return (
                 <div
                   key={item.sourceId}
-                  className="bg-white rounded-2xl border border-gray-100 p-5 shadow-sm hover:shadow-md hover:border-indigo-200 transition-all flex flex-col justify-between"
+                  className="card card-hover flex flex-col justify-between"
                 >
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-extrabold uppercase px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700">
+                      <span className="chip capitalize">
                         {item.sourceType}
                       </span>
-                      <span className="text-xs text-gray-400">
+                      <span className="text-xs text-fg-3 tabular-nums">
                         {new Date(item.updatedAt || Date.now()).toLocaleDateString()}
                       </span>
                     </div>
 
-                    <h3 className="font-bold text-gray-900 text-base line-clamp-1">
+                    <h3 className="text-sm font-semibold text-fg line-clamp-1">
                       {item.sourceTitle}
                     </h3>
 
-                    <p className="text-xs text-gray-600 line-clamp-4 leading-relaxed bg-gray-50 p-3 rounded-xl">
+                    <p className="text-sm text-fg-2 line-clamp-4 leading-relaxed">
                       {plainText}
                     </p>
                   </div>
 
-                  <div className="pt-4 mt-4 border-t border-gray-100 flex items-center justify-between">
+                  <div className="pt-3 mt-4 border-t border-line flex items-center justify-between">
                     <button
                       onClick={() => setSelectedNote(item)}
-                      className="text-xs font-bold text-gray-600 hover:text-gray-900"
+                      className="btn btn-ghost btn-sm -ml-2.5"
                     >
-                      Quick View 👁️
+                      <Eye strokeWidth={1.75} />
+                      Quick View
                     </button>
                     <Link
                       href={`/workspace/${item.workspaceId}/${item.sourceId}`}
-                      className="text-xs font-bold text-indigo-600 hover:text-indigo-800"
+                      className="inline-flex items-center gap-1 text-xs font-medium text-accent-fg hover:underline underline-offset-2"
                     >
-                      Open in Workspace →
+                      Open in Workspace
+                      <ArrowRight className="size-3.5" strokeWidth={1.75} />
                     </Link>
                   </div>
                 </div>
@@ -199,34 +213,35 @@ export default function NotesPage() {
 
         {/* Modal for Quick View */}
         {selectedNote && (
-          <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-            <div className="bg-white rounded-2xl max-w-2xl w-full p-6 space-y-4 shadow-xl border border-gray-100">
-              <div className="flex items-center justify-between border-b pb-3">
-                <h3 className="font-bold text-lg text-gray-900">{selectedNote.sourceTitle}</h3>
+          <div className="backdrop fixed inset-0 z-50 flex items-center justify-center p-4">
+            <div className="overlay max-w-2xl w-full p-6 space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="text-base font-semibold tracking-tight text-fg truncate">{selectedNote.sourceTitle}</h3>
                 <button
                   onClick={() => setSelectedNote(null)}
-                  className="text-gray-400 hover:text-gray-600 text-lg font-bold"
+                  aria-label="Close"
+                  className="btn btn-ghost btn-icon btn-sm"
                 >
-                  ✕
+                  <X strokeWidth={1.75} />
                 </button>
               </div>
 
-              <div className="max-h-96 overflow-y-auto p-4 bg-gray-50 rounded-xl text-sm text-gray-800 leading-relaxed whitespace-pre-wrap">
+              <div className="max-h-96 overflow-y-auto p-4 bg-raised border border-line rounded-md text-sm text-fg-2 leading-relaxed whitespace-pre-wrap">
                 {selectedNote.noteContent
                   ? selectedNote.noteContent.replace(/<[^>]*>/g, '')
                   : 'No custom note written for this source yet.'}
               </div>
 
-              <div className="flex justify-end gap-3 pt-2">
+              <div className="flex justify-end gap-2 pt-2">
                 <button
                   onClick={() => setSelectedNote(null)}
-                  className="px-4 py-2 text-xs font-bold text-gray-600 hover:bg-gray-100 rounded-xl"
+                  className="btn btn-secondary"
                 >
                   Close
                 </button>
                 <Link
                   href={`/workspace/${selectedNote.workspaceId}/${selectedNote.sourceId}`}
-                  className="px-4 py-2 text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl"
+                  className="btn btn-primary"
                 >
                   Edit Note in Workspace
                 </Link>

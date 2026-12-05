@@ -4,6 +4,7 @@ import { usePlan } from "@/hooks/usePlan";
 import { motion } from "framer-motion";
 import Link from "next/link";
 import { SettingsTabs } from "@/components/settings/SettingsTabs";
+import { Check, CheckCircle2 } from "lucide-react";
 
 const FREE_FEATURES = [
   "1 workspace",
@@ -56,34 +57,33 @@ export default function BillingPage() {
 
   if (loading) {
     return (
-      <div className="page-container" style={{ display: "flex", alignItems: "center", justifyContent: "center", minHeight: 300 }}>
-        <div style={{ width: 32, height: 32, border: "3px solid var(--color-border)", borderTopColor: "var(--color-brand)", borderRadius: "50%", animation: "spin-slow 0.8s linear infinite" }} />
+      <div className="page-container flex min-h-[300px] items-center justify-center">
+        <div className="spinner" />
       </div>
     );
   }
 
   return (
-    <div className="page-container">
+    <div className="page-container max-w-3xl!">
       <SettingsTabs />
-      <motion.div className="page-header" initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
-        <h1 className="page-title">Billing &amp; Plans</h1>
-        <p className="page-subtitle">Your current plan and available upgrades.</p>
+      <motion.div className="mb-8" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+        <h1 className="text-[22px] font-semibold tracking-tight text-fg">Billing &amp; Plans</h1>
+        <p className="mt-1 text-sm text-fg-2">Your current plan and available upgrades.</p>
       </motion.div>
 
-      {/* Current plan banner */}
-      <motion.div
-        className="card"
-        style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap", marginBottom: 32 }}
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
+      {/* Current plan row */}
+      <motion.section
+        className="flex flex-wrap items-center justify-between gap-4 border-y border-line py-5"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
         transition={{ delay: 0.05 }}
       >
         <div>
-          <p style={{ fontSize: 12, fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.08em", color: "var(--color-text-muted)", marginBottom: 4 }}>Active Plan</p>
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <span style={{ fontSize: 22, fontWeight: 700, color: "var(--color-text-primary)", textTransform: "capitalize" }}>{plan || "free"}</span>
-            <span className={`badge ${plan === "pro" ? "badge-green" : "badge-blue"}`}>
-              {plan === "pro" ? "✓ Active" : "Free tier"}
+          <p className="text-sm font-medium text-fg">Active plan</p>
+          <div className="mt-1 flex items-center gap-2">
+            <span className="text-sm capitalize text-fg-2">{plan || "free"}</span>
+            <span className={`chip ${plan === "pro" ? "chip-success" : ""}`}>
+              {plan === "pro" ? <><CheckCircle2 className="size-3" strokeWidth={2} />Active</> : "Free tier"}
             </span>
           </div>
         </div>
@@ -98,40 +98,40 @@ export default function BillingPage() {
             </button>
           )}
         </div>
-      </motion.div>
+      </motion.section>
 
       {/* Plans comparison */}
       <motion.div
-        style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, maxWidth: 700 }}
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
+        className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-2"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
         transition={{ delay: 0.1 }}
       >
         {/* Free */}
-        <div className="card" style={{ opacity: plan === "pro" ? 0.6 : 1 }}>
-          <p style={{ fontWeight: 700, fontSize: 16, color: "var(--color-text-primary)", marginBottom: 4 }}>Free</p>
-          <p style={{ fontSize: 24, fontWeight: 700, color: "var(--color-text-primary)", margin: "0 0 16px" }}>
-            ₹0<span style={{ fontSize: 14, fontWeight: 400, color: "var(--color-text-muted)" }}>/mo</span>
+        <div className={`flex flex-col rounded-lg border border-line bg-surface p-5 ${plan === "pro" ? "opacity-70" : ""}`}>
+          <p className="text-sm font-semibold text-fg">Free</p>
+          <p className="mt-2 mb-5 text-2xl font-semibold tabular-nums tracking-tight text-fg">
+            ₹0<span className="ml-0.5 text-sm font-normal text-fg-3">/mo</span>
           </p>
-          <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 8 }}>
+          <ul className="flex flex-col gap-2.5">
             {FREE_FEATURES.map(f => <FeatureItem key={f} text={f} />)}
           </ul>
-          {plan !== "pro" && <div style={{ marginTop: 20 }}><span className="badge badge-blue">Your plan</span></div>}
+          {plan !== "pro" && <div className="mt-6"><span className="chip">Your plan</span></div>}
         </div>
 
         {/* Pro */}
-        <div className="card" style={{ borderColor: "var(--color-brand)", boxShadow: "0 0 0 1px var(--color-brand), var(--shadow-card)" }}>
-          <p style={{ fontWeight: 700, fontSize: 16, color: "var(--color-brand)", marginBottom: 4 }}>Pro</p>
-          <p style={{ fontSize: 24, fontWeight: 700, color: "var(--color-text-primary)", margin: "0 0 16px" }}>
-            ₹499<span style={{ fontSize: 14, fontWeight: 400, color: "var(--color-text-muted)" }}>/mo</span>
+        <div className="flex flex-col rounded-lg border border-accent/50 bg-surface p-5">
+          <p className="text-sm font-semibold text-fg">Pro</p>
+          <p className="mt-2 mb-5 text-2xl font-semibold tabular-nums tracking-tight text-fg">
+            ₹499<span className="ml-0.5 text-sm font-normal text-fg-3">/mo</span>
           </p>
-          <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 8 }}>
+          <ul className="flex flex-col gap-2.5">
             {PRO_FEATURES.map(f => <FeatureItem key={f} text={f} highlight />)}
           </ul>
           {plan === "pro" ? (
-            <div style={{ marginTop: 20 }}><span className="badge badge-green">✓ Current plan</span></div>
+            <div className="mt-6"><span className="chip chip-success"><CheckCircle2 className="size-3" strokeWidth={2} />Current plan</span></div>
           ) : (
-            <button onClick={handleUpgrade} disabled={checkoutLoading} className="btn btn-primary" style={{ width: "100%", justifyContent: "center", marginTop: 20 }}>
+            <button onClick={handleUpgrade} disabled={checkoutLoading} className="btn btn-secondary mt-6 w-full">
               {checkoutLoading ? "..." : "Upgrade Now"}
             </button>
           )}
@@ -143,11 +143,9 @@ export default function BillingPage() {
 
 function FeatureItem({ text, highlight = false }: { text: string; highlight?: boolean }) {
   return (
-    <li style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
-      <svg viewBox="0 0 24 24" fill="none" style={{ width: 15, height: 15, flexShrink: 0, color: highlight ? "var(--color-success)" : "var(--color-text-muted)" }}>
-        <path d="M20 6L9 17L4 12" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
-      <span style={{ color: "var(--color-text-secondary)" }}>{text}</span>
+    <li className="flex items-center gap-2 text-[13px]">
+      <Check className={`size-3.5 shrink-0 ${highlight ? "text-accent-fg" : "text-fg-3"}`} strokeWidth={2} />
+      <span className="text-fg-2">{text}</span>
     </li>
   );
 }

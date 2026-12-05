@@ -3,6 +3,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import Editor from '@monaco-editor/react';
 import { TraceVisualizer } from './TraceVisualizer';
+import { Play } from 'lucide-react';
 import type { TraceFrame, TestResult } from '@/lib/db/sandbox';
 
 interface CodeSandboxProps {
@@ -224,29 +225,26 @@ export function CodeSandbox({ sourceId, starterCode }: CodeSandboxProps) {
       gridTemplateRows: '1fr 200px',
       gap: 0,
       height: '100%',
-      background: '#0f1117',
-      borderRadius: 12,
+      background: 'var(--color-surface)',
+      borderRadius: 'var(--radius-lg)',
       overflow: 'hidden',
-      border: '1px solid rgba(255,255,255,0.08)',
+      border: '1px solid var(--color-line)',
     }}>
       {/* Editor pane */}
       <div style={{ gridColumn: '1', gridRow: '1', position: 'relative', minHeight: 0 }}>
         <div style={{
           position: 'absolute', top: 0, left: 0, right: 0,
-          padding: '8px 14px', background: 'rgba(255,255,255,0.04)',
-          borderBottom: '1px solid rgba(255,255,255,0.07)',
+          padding: '6px 12px', background: 'var(--color-surface)',
+          borderBottom: '1px solid var(--color-line)',
           display: 'flex', alignItems: 'center', justifyContent: 'space-between', zIndex: 1,
         }}>
-          <span style={{ fontSize: 12, color: '#64748b', fontFamily: 'monospace' }}>Python 3</span>
+          <span style={{ fontSize: 12, color: 'var(--color-fg-3)', fontFamily: 'var(--font-mono), monospace' }}>Python 3</span>
           <div style={{ display: 'flex', gap: 8 }}>
             {!pyodideReady && (
               <button
                 onClick={loadPyodide}
                 disabled={pyodideLoading}
-                style={{
-                  padding: '4px 12px', borderRadius: 6, border: 'none', cursor: 'pointer',
-                  background: 'rgba(124,92,255,0.2)', color: '#c4b5fd', fontSize: 11,
-                }}
+                className="btn btn-secondary btn-sm"
               >
                 {pyodideLoading ? 'Loading Python...' : 'Load Python Runtime'}
               </button>
@@ -254,14 +252,10 @@ export function CodeSandbox({ sourceId, starterCode }: CodeSandboxProps) {
             <button
               onClick={runCode}
               disabled={running}
-              style={{
-                padding: '4px 14px', borderRadius: 6, border: 'none', cursor: 'pointer',
-                background: running ? 'rgba(124,92,255,0.2)' : '#7C5CFF',
-                color: '#fff', fontSize: 12, fontWeight: 600,
-                transition: 'background 0.2s',
-              }}
+              className="btn btn-primary btn-sm"
             >
-              {running ? '▶ Running...' : '▶ Run'}
+              <Play className="size-3.5" strokeWidth={1.75} />
+              {running ? 'Running...' : 'Run'}
             </button>
           </div>
         </div>
@@ -291,11 +285,11 @@ export function CodeSandbox({ sourceId, starterCode }: CodeSandboxProps) {
       {/* Trace visualizer pane */}
       <div style={{
         gridColumn: '2', gridRow: '1 / 3',
-        borderLeft: '1px solid rgba(255,255,255,0.07)',
-        padding: 14, overflow: 'auto', background: '#0a0d14',
+        borderLeft: '1px solid var(--color-line)',
+        padding: 14, overflow: 'auto', background: 'var(--color-canvas)',
       }}>
-        <div style={{ fontSize: 11, color: '#64748b', marginBottom: 10, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-          Execution Trace — Frame {frames.length > 0 ? `${frameIndex + 1} / ${frames.length}` : '—'}
+        <div style={{ fontSize: 12, fontWeight: 500, color: 'var(--color-fg-3)', marginBottom: 10, fontVariantNumeric: 'tabular-nums' }}>
+          Execution trace — Frame {frames.length > 0 ? `${frameIndex + 1} / ${frames.length}` : '—'}
         </div>
 
         {frames.length > 0 && (
@@ -303,18 +297,18 @@ export function CodeSandbox({ sourceId, starterCode }: CodeSandboxProps) {
             <button
               onClick={() => setFrameIndex(i => Math.max(0, i - 1))}
               disabled={frameIndex === 0}
-              style={stepBtnStyle}
-            >◀ Prev</button>
+              className="btn btn-secondary btn-sm"
+            >Prev</button>
             <input
               type="range" min={0} max={frames.length - 1} value={frameIndex}
               onChange={e => setFrameIndex(Number(e.target.value))}
-              style={{ flex: 1, accentColor: '#7C5CFF' }}
+              style={{ flex: 1, accentColor: 'var(--color-accent)' }}
             />
             <button
               onClick={() => setFrameIndex(i => Math.min(frames.length - 1, i + 1))}
               disabled={frameIndex === frames.length - 1}
-              style={stepBtnStyle}
-            >Next ▶</button>
+              className="btn btn-secondary btn-sm"
+            >Next</button>
           </div>
         )}
 
@@ -324,28 +318,24 @@ export function CodeSandbox({ sourceId, starterCode }: CodeSandboxProps) {
       {/* Output pane */}
       <div style={{
         gridColumn: '1', gridRow: '2',
-        borderTop: '1px solid rgba(255,255,255,0.07)',
-        padding: '10px 14px', fontFamily: 'monospace', fontSize: 12,
-        overflow: 'auto', background: '#0a0d14',
+        borderTop: '1px solid var(--color-line)',
+        padding: '10px 14px', fontFamily: 'var(--font-mono), monospace', fontSize: 12,
+        overflow: 'auto', background: 'var(--color-canvas)',
       }}>
-        <div style={{ fontSize: 11, color: '#64748b', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+        <div style={{ fontSize: 12, fontWeight: 500, color: 'var(--color-fg-3)', marginBottom: 6, fontFamily: 'inherit' }}>
           Output
         </div>
         {stderr && (
-          <pre style={{ color: '#f87171', margin: '0 0 6px 0', whiteSpace: 'pre-wrap' }}>{stderr}</pre>
+          <pre style={{ color: 'var(--color-danger)', margin: '0 0 6px 0', whiteSpace: 'pre-wrap' }}>{stderr}</pre>
         )}
         {stdout && (
-          <pre style={{ color: '#86efac', margin: 0, whiteSpace: 'pre-wrap' }}>{stdout}</pre>
+          <pre style={{ color: 'var(--color-fg)', margin: 0, whiteSpace: 'pre-wrap' }}>{stdout}</pre>
         )}
         {!stdout && !stderr && !running && (
-          <span style={{ color: '#475569' }}>Press Run to execute your code.</span>
+          <span style={{ color: 'var(--color-fg-3)' }}>Press Run to execute your code.</span>
         )}
       </div>
     </div>
   );
 }
 
-const stepBtnStyle: React.CSSProperties = {
-  padding: '3px 10px', borderRadius: 6, border: '1px solid rgba(255,255,255,0.1)',
-  background: 'rgba(255,255,255,0.05)', color: '#94a3b8', fontSize: 11, cursor: 'pointer',
-};

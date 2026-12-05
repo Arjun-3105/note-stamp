@@ -1,7 +1,8 @@
 'use client';
 
 import { useState } from 'react';
-import { AssistantMode } from './AssistantPanel';
+import { AssistantMode, MODE_ICONS } from './AssistantPanel';
+import { Check, ChevronDown } from 'lucide-react';
 
 export interface ModeSelectorProps {
   mode: AssistantMode;
@@ -10,15 +11,16 @@ export interface ModeSelectorProps {
 }
 
 const MODES: { value: AssistantMode; label: string; icon: string; color: string }[] = [
-  { value: 'teacher',        label: 'Teacher',       icon: '👨‍🏫', color: '#6366f1' },
-  { value: 'corrector',      label: 'Corrector',     icon: '✏️',  color: '#f59e0b' },
-  { value: 'quiz_hint',      label: 'Quiz Hint',     icon: '💡',  color: '#10b981' },
-  { value: 'roadmap_guide',  label: 'Roadmap Guide', icon: '🗺️', color: '#3b82f6' },
-  { value: 'problem_solver', label: 'Problem Solver',icon: '⚡',  color: '#a855f7' },
+  { value: 'teacher',        label: 'Teacher',        icon: 'teacher',        color: 'var(--color-accent-fg)' },
+  { value: 'corrector',      label: 'Corrector',      icon: 'corrector',      color: 'var(--color-accent-fg)' },
+  { value: 'quiz_hint',      label: 'Quiz hint',      icon: 'quiz_hint',      color: 'var(--color-accent-fg)' },
+  { value: 'roadmap_guide',  label: 'Roadmap guide',  icon: 'roadmap_guide',  color: 'var(--color-accent-fg)' },
+  { value: 'problem_solver', label: 'Problem solver', icon: 'problem_solver', color: 'var(--color-accent-fg)' },
 ];
 
 export function ModeSelector({ mode, onModeChange, disabled = false }: ModeSelectorProps) {
   const current = MODES.find(m => m.value === mode);
+  const CurrentIcon = current ? MODE_ICONS[current.value] : null;
   const [open, setOpen] = useState(false);
 
   return (
@@ -26,47 +28,36 @@ export function ModeSelector({ mode, onModeChange, disabled = false }: ModeSelec
       <button
         disabled={disabled}
         onClick={() => setOpen(o => !o)}
-        className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all hover:opacity-90"
-        style={{
-          background: `${current?.color ?? '#6366f1'}22`,
-          color: current?.color ?? '#6366f1',
-          border: `1px solid ${current?.color ?? '#6366f1'}44`,
-        }}
+        className="btn btn-secondary btn-sm"
       >
-        <span>{current?.icon}</span>
+        {CurrentIcon && <CurrentIcon className="text-fg-2" strokeWidth={1.75} />}
         <span>{current?.label}</span>
-        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-          <polyline points="6 9 12 15 18 9" />
-        </svg>
+        <ChevronDown className="!size-3 text-fg-3" strokeWidth={1.75} />
       </button>
 
       {open && (
         <div
-          className="absolute right-0 top-full mt-2 w-52 rounded-2xl overflow-hidden shadow-2xl z-50"
-          style={{ background: '#18181f', border: '1px solid #2a2a38' }}
+          className="overlay !rounded-md absolute right-0 top-full mt-1.5 w-52 overflow-hidden p-1 z-50"
         >
-          {MODES.map(m => (
+          {MODES.map(m => {
+            const Icon = MODE_ICONS[m.value];
+            return (
             <button
               key={m.value}
               onClick={() => { onModeChange(m.value); setOpen(false); }}
               disabled={disabled}
-              className="w-full text-left px-4 py-3 flex items-center gap-3 transition-colors hover:bg-[#1e1e28]"
-              style={{ borderBottom: '1px solid #1e1e28' }}
+              className={`w-full text-left h-8 px-2 rounded-sm flex items-center gap-2.5 transition-colors hover:bg-hover ${mode === m.value ? 'bg-raised' : ''}`}
             >
-              <span className="w-8 h-8 rounded-xl flex items-center justify-center text-base shrink-0"
-                style={{ background: `${m.color}1a` }}>
-                {m.icon}
+              <Icon className="size-4 shrink-0 text-fg-2" strokeWidth={1.75} />
+              <span className={`text-[13px] font-medium ${mode === m.value ? 'text-fg' : 'text-fg-2'}`}>
+                {m.label}
               </span>
-              <div>
-                <div className="text-[13px] font-semibold" style={{ color: mode === m.value ? m.color : '#e8e8ea' }}>
-                  {m.label}
-                </div>
-              </div>
               {mode === m.value && (
-                <div className="ml-auto w-1.5 h-1.5 rounded-full" style={{ background: m.color }} />
+                <Check className="ml-auto size-3.5" style={{ color: m.color }} strokeWidth={2} />
               )}
             </button>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>

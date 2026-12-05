@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useAuth } from '@clerk/nextjs';
+import { ArrowRight, BookOpen, ChevronRight, Folder, Layers, Lightbulb, Plus, Target } from 'lucide-react';
 import { Workspace } from '@/lib/db/workspaces';
 
 interface ProgressData {
@@ -72,147 +73,158 @@ export default function ProgressPage() {
   }, [userId]);
 
   return (
-    <div className="min-h-screen bg-[#fafafa] p-6 lg:p-10 font-sans text-gray-900">
-      <div className="max-w-6xl mx-auto space-y-8">
+    <div className="page text-fg">
+      <div className="space-y-8">
         {/* Top Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-gray-200 pb-6">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2 text-sm text-gray-500 mb-1">
-              <Link href="/dashboard" className="hover:text-indigo-600 transition-colors">
+            <div className="flex items-center gap-1.5 text-xs text-fg-3 mb-2">
+              <Link href="/dashboard" className="hover:text-fg-2 transition-colors">
                 Dashboard
               </Link>
-              <span>/</span>
-              <span className="font-semibold text-gray-800">Progress</span>
+              <ChevronRight className="size-3" strokeWidth={1.75} />
+              <span className="text-fg-2">Progress</span>
             </div>
-            <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">
+            <h1 className="text-[22px] font-semibold text-fg tracking-tight">
               Learning Progress &amp; Analytics
             </h1>
-            <p className="text-gray-600 text-sm mt-1">
+            <p className="text-fg-2 text-sm mt-1">
               Track your topic completions, study milestones, and workspace retention.
             </p>
           </div>
           <Link
             href="/workspace"
-            className="inline-flex items-center justify-center px-4 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm transition-all shadow-sm shrink-0"
+            className="btn btn-secondary shrink-0"
           >
-            Go to My Workspaces →
+            Go to My Workspaces
+            <ArrowRight strokeWidth={1.75} />
           </Link>
         </div>
 
         {error && (
-          <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm">
+          <div className="px-4 py-3 rounded-md bg-danger-soft border border-danger/25 text-danger text-sm">
             {error}
           </div>
         )}
 
         {/* Stats Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-          <div className="p-5 rounded-2xl bg-white border border-gray-100 shadow-sm flex flex-col justify-between">
-            <div className="flex items-center justify-between text-gray-500 text-xs font-semibold uppercase tracking-wider">
-              <span>Overall Completion</span>
-              <span className="text-lg">🎯</span>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="card flex flex-col justify-between">
+            <div className="flex items-center justify-between text-fg-3 text-xs font-medium">
+              <span>Overall completion</span>
+              <Target className="size-4" strokeWidth={1.75} />
             </div>
             <div className="my-3">
-              <span className="text-3xl font-black text-indigo-600">{overallStats.completionRate}%</span>
-              <span className="text-xs text-gray-500 ml-2">completed</span>
+              <span className="stat-value">{overallStats.completionRate}%</span>
+              <span className="text-xs text-fg-3 ml-2">completed</span>
             </div>
-            <div className="w-full bg-gray-100 h-2 rounded-full overflow-hidden">
+            <div className="progress-track">
               <div
-                className="bg-indigo-600 h-full rounded-full transition-all duration-500"
+                className="progress-fill"
                 style={{ width: `${Math.min(100, Math.max(0, overallStats.completionRate))}%` }}
               />
             </div>
           </div>
 
-          <div className="p-5 rounded-2xl bg-white border border-gray-100 shadow-sm flex flex-col justify-between">
-            <div className="flex items-center justify-between text-gray-500 text-xs font-semibold uppercase tracking-wider">
-              <span>Chunks Mastered</span>
-              <span className="text-lg">📚</span>
+          <div className="card flex flex-col justify-between">
+            <div className="flex items-center justify-between text-fg-3 text-xs font-medium">
+              <span>Chunks mastered</span>
+              <Layers className="size-4" strokeWidth={1.75} />
             </div>
             <div className="my-3">
-              <span className="text-3xl font-black text-gray-900">{overallStats.completedChunks}</span>
-              <span className="text-xs text-gray-500 ml-1">/ {overallStats.totalChunks || overallStats.completedChunks} chunks</span>
+              <span className="stat-value">{overallStats.completedChunks}</span>
+              <span className="text-xs text-fg-3 ml-1 tabular-nums">/ {overallStats.totalChunks || overallStats.completedChunks} chunks</span>
             </div>
-            <p className="text-xs text-gray-500">Atomic learning chunks processed</p>
+            <p className="text-xs text-fg-3">Atomic learning chunks processed</p>
           </div>
 
-          <div className="p-5 rounded-2xl bg-white border border-gray-100 shadow-sm flex flex-col justify-between">
-            <div className="flex items-center justify-between text-gray-500 text-xs font-semibold uppercase tracking-wider">
-              <span>Topics &amp; Concepts</span>
-              <span className="text-lg">💡</span>
+          <div className="card flex flex-col justify-between">
+            <div className="flex items-center justify-between text-fg-3 text-xs font-medium">
+              <span>Topics &amp; concepts</span>
+              <Lightbulb className="size-4" strokeWidth={1.75} />
             </div>
             <div className="my-3">
-              <span className="text-3xl font-black text-emerald-600">{overallStats.completedTopics}</span>
-              <span className="text-xs text-gray-500 ml-1">topics finished</span>
+              <span className="stat-value">{overallStats.completedTopics}</span>
+              <span className="text-xs text-fg-3 ml-1">topics finished</span>
             </div>
-            <p className="text-xs text-gray-500">Mastery checkpoint verified</p>
+            <p className="text-xs text-fg-3">Mastery checkpoint verified</p>
           </div>
 
-          <div className="p-5 rounded-2xl bg-white border border-gray-100 shadow-sm flex flex-col justify-between">
-            <div className="flex items-center justify-between text-gray-500 text-xs font-semibold uppercase tracking-wider">
-              <span>Active Workspaces</span>
-              <span className="text-lg">📂</span>
+          <div className="card flex flex-col justify-between">
+            <div className="flex items-center justify-between text-fg-3 text-xs font-medium">
+              <span>Active workspaces</span>
+              <Folder className="size-4" strokeWidth={1.75} />
             </div>
             <div className="my-3">
-              <span className="text-3xl font-black text-purple-600">{workspaces.length}</span>
-              <span className="text-xs text-gray-500 ml-1">subjects enrolled</span>
+              <span className="stat-value">{workspaces.length}</span>
+              <span className="text-xs text-fg-3 ml-1">subjects enrolled</span>
             </div>
-            <p className="text-xs text-gray-500">Multi-source knowledge bases</p>
+            <p className="text-xs text-fg-3">Multi-source knowledge bases</p>
           </div>
         </div>
 
         {/* Workspaces Progress Breakdown */}
-        <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 space-y-6">
+        <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-xl font-bold text-gray-900">Workspace Progress Breakdown</h2>
-            <span className="text-xs font-semibold text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full">
+            <h2 className="text-sm font-semibold text-fg">Workspace Progress Breakdown</h2>
+            <span className="chip tabular-nums">
               {workspaces.length} Workspaces
             </span>
           </div>
 
           {loading ? (
-            <div className="py-12 text-center text-gray-500 text-sm">
-              Loading progress breakdown...
+            <div className="rounded-lg border border-line bg-surface divide-y divide-line">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="px-4 py-3.5 space-y-2">
+                  <div className="skeleton h-3.5 w-1/3" />
+                  <div className="skeleton h-3 w-1/2" />
+                </div>
+              ))}
             </div>
           ) : workspaces.length === 0 ? (
-            <div className="py-12 text-center border-2 border-dashed border-gray-200 rounded-2xl space-y-3">
-              <span className="text-4xl block">📖</span>
-              <p className="text-gray-700 font-semibold text-base">No active workspaces found</p>
-              <p className="text-gray-500 text-xs max-w-sm mx-auto">
+            <div className="empty-state">
+              <div className="empty-state-icon">
+                <BookOpen className="size-4" strokeWidth={1.75} />
+              </div>
+              <p className="text-sm font-semibold text-fg">No active workspaces found</p>
+              <p className="text-sm text-fg-2 max-w-sm mx-auto">
                 Create a workspace and upload a PDF or YouTube video to start tracking your learning progress.
               </p>
               <Link
                 href="/import"
-                className="inline-block mt-2 px-4 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold hover:bg-indigo-700 transition-colors"
+                className="btn btn-primary mt-3"
               >
-                + Import New Source
+                <Plus strokeWidth={1.75} />
+                Import New Source
               </Link>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="rounded-lg border border-line bg-surface divide-y divide-line overflow-hidden">
               {workspaces.map((ws) => (
                 <div
                   key={ws.$id}
-                  className="p-5 rounded-xl border border-gray-100 bg-gray-50/50 hover:border-indigo-200 hover:bg-white transition-all space-y-3"
+                  className="flex items-center gap-4 px-4 py-3.5 hover:bg-hover transition-colors"
                 >
-                  <div className="flex items-center justify-between">
-                    <h3 className="font-bold text-gray-900 text-base truncate max-w-[240px]">
+                  <div className="flex-1 min-w-0">
+                    <h3 className="text-sm font-medium text-fg truncate">
                       {ws.title}
                     </h3>
-                    <Link
-                      href={`/workspace/${ws.$id}`}
-                      className="text-xs font-bold text-indigo-600 hover:text-indigo-800 transition-colors"
-                    >
-                      Open →
-                    </Link>
+                    {ws.description && (
+                      <p className="text-xs text-fg-3 line-clamp-1 mt-0.5">{ws.description}</p>
+                    )}
+                    <div className="mt-1 flex items-center gap-2 text-xs text-fg-3">
+                      <span className="tabular-nums">Created: {new Date(ws.createdAt).toLocaleDateString()}</span>
+                      <span>·</span>
+                      <span className="text-success">Active</span>
+                    </div>
                   </div>
-                  {ws.description && (
-                    <p className="text-xs text-gray-500 line-clamp-2">{ws.description}</p>
-                  )}
-                  <div className="pt-2 border-t border-gray-200/60 flex items-center justify-between text-xs text-gray-600">
-                    <span>Created: {new Date(ws.createdAt).toLocaleDateString()}</span>
-                    <span className="font-semibold text-emerald-600">Active</span>
-                  </div>
+                  <Link
+                    href={`/workspace/${ws.$id}`}
+                    className="btn btn-ghost btn-sm shrink-0"
+                  >
+                    Open
+                    <ArrowRight strokeWidth={1.75} />
+                  </Link>
                 </div>
               ))}
             </div>

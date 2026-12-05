@@ -1,6 +1,7 @@
 'use client';
 import React, { useState } from 'react';
 import { motion } from 'framer-motion';
+import { Check, Minus } from 'lucide-react';
 
 const features = [
   { name: 'Workspaces', free: '1', pro: 'Unlimited' },
@@ -22,61 +23,59 @@ export const PricingTable = ({ onUpgrade }: { onUpgrade: () => void }) => {
   };
 
   return (
-    <div className="mx-auto max-w-4xl pt-8 pb-16">
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+    <div className="mx-auto max-w-4xl py-6">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
         {/* Free Plan */}
-        <div className="rounded-2xl border border-white/[0.05] bg-slate-900/50 p-8 backdrop-blur-md">
-          <h3 className="text-xl font-display font-semibold text-slate-300">Free</h3>
-          <div className="mt-4 flex items-baseline text-4xl font-extrabold text-white">
+        <div className="flex flex-col rounded-lg border border-line bg-surface p-6">
+          <h3 className="text-sm font-semibold text-fg">Free</h3>
+          <div className="mt-3 flex items-baseline text-3xl font-semibold tabular-nums tracking-tight text-fg">
             ₹0
-            <span className="ml-1 text-sm font-medium text-slate-500">/mo</span>
+            <span className="ml-1 text-sm font-medium text-fg-3">/mo</span>
           </div>
-          <p className="mt-4 text-sm text-slate-400">Perfect for exploring the platform and creating your first workspace.</p>
-          <ul className="mt-8 space-y-4 text-sm text-slate-300">
+          <p className="mt-3 text-sm text-fg-2">Perfect for exploring the platform and creating your first workspace.</p>
+          <ul className="mt-6 mb-8 space-y-3 border-t border-line pt-6 text-[13px] text-fg-2">
             {features.map((f, i) => (
               <li key={i} className="flex items-center gap-3">
                 <CheckIcon active={f.free !== false} />
                 <span>
-                  {typeof f.free === 'boolean' ? f.name : <strong>{f.free}</strong>} {typeof f.free === 'boolean' ? '' : f.name.toLowerCase()}
+                  {typeof f.free === 'boolean' ? f.name : <strong className="font-medium text-fg">{f.free}</strong>} {typeof f.free === 'boolean' ? '' : f.name.toLowerCase()}
                 </span>
               </li>
             ))}
           </ul>
           <button
             disabled
-            className="mt-8 w-full rounded-xl bg-slate-800 py-3 text-sm font-semibold text-slate-400 opacity-50 cursor-not-allowed"
+            className="btn btn-secondary mt-auto w-full"
           >
             Current Plan
           </button>
         </div>
 
         {/* Pro Plan */}
-        <div className="relative rounded-2xl border border-primary-500/30 bg-primary-950/20 p-8 shadow-[0_0_40px_rgba(99,102,241,0.1)] backdrop-blur-md">
-          <div className="absolute -top-4 left-1/2 -translate-x-1/2 rounded-full bg-primary-500 px-3 py-1 text-xs font-bold uppercase tracking-wider text-white shadow-lg">
+        <div className="relative flex flex-col rounded-lg border border-accent/50 bg-surface p-6">
+          <span className="chip chip-accent absolute top-6 right-6">
             Recommended
-          </div>
-          <h3 className="text-xl font-display font-semibold text-primary-400">Pro</h3>
-          <div className="mt-4 flex items-baseline text-4xl font-extrabold text-white">
+          </span>
+          <h3 className="text-sm font-semibold text-fg">Pro</h3>
+          <div className="mt-3 flex items-baseline text-3xl font-semibold tabular-nums tracking-tight text-fg">
             ₹499
-            <span className="ml-1 text-sm font-medium text-slate-500">/mo</span>
+            <span className="ml-1 text-sm font-medium text-fg-3">/mo</span>
           </div>
-          <p className="mt-4 text-sm text-slate-400">Unlock unlimited workspaces and advanced AI capabilities for serious learners.</p>
-          <ul className="mt-8 space-y-4 text-sm text-slate-300">
+          <p className="mt-3 text-sm text-fg-2">Unlock unlimited workspaces and advanced AI capabilities for serious learners.</p>
+          <ul className="mt-6 mb-8 space-y-3 border-t border-line pt-6 text-[13px] text-fg-2">
             {features.map((f, i) => (
               <li key={i} className="flex items-center gap-3">
                 <CheckIcon active={f.pro !== false} />
                 <span>
-                  {typeof f.pro === 'boolean' ? f.name : <strong>{f.pro}</strong>} {typeof f.pro === 'boolean' ? '' : f.name.toLowerCase()}
+                  {typeof f.pro === 'boolean' ? f.name : <strong className="font-medium text-fg">{f.pro}</strong>} {typeof f.pro === 'boolean' ? '' : f.name.toLowerCase()}
                 </span>
               </li>
             ))}
           </ul>
           <motion.button
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.98 }}
             onClick={handleUpgrade}
             disabled={isLoading}
-            className="mt-8 w-full rounded-xl bg-primary-500 py-3 text-sm font-semibold text-white shadow-lg shadow-primary-500/25 transition hover:bg-primary-600 disabled:opacity-50"
+            className="btn btn-primary btn-lg mt-auto w-full"
           >
             {isLoading ? 'Processing...' : 'Upgrade to Pro'}
           </motion.button>
@@ -86,16 +85,9 @@ export const PricingTable = ({ onUpgrade }: { onUpgrade: () => void }) => {
   );
 };
 
-const CheckIcon = ({ active }: { active: boolean }) => (
-  <svg
-    viewBox="0 0 24 24"
-    fill="none"
-    className={`h-5 w-5 shrink-0 ${active ? 'text-primary-500' : 'text-slate-700'}`}
-  >
-    {active ? (
-      <path d="M20 6L9 17L4 12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-    ) : (
-      <path d="M18 6L6 18M6 6l12 12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-    )}
-  </svg>
-);
+const CheckIcon = ({ active }: { active: boolean }) =>
+  active ? (
+    <Check className="size-4 shrink-0 text-accent-fg" strokeWidth={2} />
+  ) : (
+    <Minus className="size-4 shrink-0 text-fg-3" strokeWidth={2} />
+  );

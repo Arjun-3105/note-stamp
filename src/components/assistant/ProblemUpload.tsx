@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useRef } from 'react';
+import { FileText, Paperclip } from 'lucide-react';
 
 interface UploadResult {
   solution: string;
@@ -84,8 +85,8 @@ export function ProblemUpload({ contextId, onResult }: ProblemUploadProps) {
         onDragLeave={() => setIsDragging(false)}
         onDrop={handleDrop}
         onClick={() => fileRef.current?.click()}
-        className={`cursor-pointer rounded-xl border-2 border-dashed p-6 text-center transition-colors
-          ${isDragging ? 'border-indigo-500 bg-indigo-900/20' : 'border-slate-600 hover:border-slate-500 bg-slate-800/50'}`}
+        className={`cursor-pointer rounded-lg border border-dashed p-6 text-center transition-colors flex flex-col items-center
+          ${isDragging ? 'border-accent bg-accent-soft' : 'border-line-strong hover:bg-hover bg-surface'}`}
       >
         <input
           ref={fileRef}
@@ -95,15 +96,16 @@ export function ProblemUpload({ contextId, onResult }: ProblemUploadProps) {
           onChange={e => e.target.files?.[0] && handleFile(e.target.files[0])}
         />
         {file ? (
-          <div>
-            <p className="text-sm font-medium text-slate-200">{file.name}</p>
-            <p className="text-xs text-slate-400 mt-1">{(file.size / 1024).toFixed(1)} KB</p>
+          <div className="flex flex-col items-center">
+            <FileText className="size-4 text-fg-2 mb-2" strokeWidth={1.75} />
+            <p className="text-sm font-medium text-fg">{file.name}</p>
+            <p className="text-xs text-fg-3 mt-1 tabular-nums">{(file.size / 1024).toFixed(1)} KB</p>
           </div>
         ) : (
           <>
-            <p className="text-2xl mb-2">📎</p>
-            <p className="text-sm text-slate-300">Drop image or PDF here</p>
-            <p className="text-xs text-slate-500 mt-1">JPEG, PNG, WebP, PDF · max {MAX_SIZE_MB}MB</p>
+            <div className="empty-state-icon mb-2"><Paperclip className="size-4" strokeWidth={1.75} /></div>
+            <p className="text-sm text-fg-2">Drop image or PDF here</p>
+            <p className="text-xs text-fg-3 mt-1">JPEG, PNG, WebP, PDF · max {MAX_SIZE_MB}MB</p>
           </>
         )}
       </div>
@@ -115,19 +117,19 @@ export function ProblemUpload({ contextId, onResult }: ProblemUploadProps) {
           onChange={e => setDescription(e.target.value)}
           placeholder="Describe the problem or what you need help with… (optional)"
           rows={2}
-          className="w-full rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-sm text-slate-200 placeholder-slate-500 resize-none focus:outline-none focus:border-indigo-500"
+          className="input !resize-none"
         />
       )}
 
-      {error && <p className="text-xs text-red-400">{error}</p>}
+      {error && <p className="text-xs text-danger">{error}</p>}
 
       {file && (
         <button
           onClick={handleSubmit}
           disabled={loading}
-          className="w-full rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 px-4 py-2 text-sm font-medium text-white transition-colors"
+          className="btn btn-primary w-full"
         >
-          {loading ? 'Analyzing…' : 'Analyze Problem'}
+          {loading ? 'Analyzing…' : 'Analyze problem'}
         </button>
       )}
     </div>

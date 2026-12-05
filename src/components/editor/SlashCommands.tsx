@@ -4,6 +4,21 @@ import { Extension } from '@tiptap/core';
 import Suggestion, { SuggestionProps, SuggestionKeyDownProps } from '@tiptap/suggestion';
 import { ReactRenderer } from '@tiptap/react';
 import { forwardRef, useEffect, useImperativeHandle, useState } from 'react';
+import {
+  Code, Heading1, Heading2, Heading3, List, ListOrdered, ListTodo, Minus, TextQuote, type LucideIcon,
+} from 'lucide-react';
+
+const SLASH_ICONS: Record<string, LucideIcon> = {
+  h1: Heading1,
+  h2: Heading2,
+  h3: Heading3,
+  bulletList: List,
+  orderedList: ListOrdered,
+  todoList: ListTodo,
+  blockquote: TextQuote,
+  codeBlock: Code,
+  horizontalRule: Minus,
+};
 
 export interface SlashCommandItem {
   name: string;
@@ -159,42 +174,33 @@ const CommandMenu = forwardRef<
 
   return (
     <div
-      className="rounded-[10px] shadow-xl overflow-hidden p-1.5 space-y-0.5"
-      style={{ background: '#151922', border: '1px solid #252B36' }}
+      className="overlay !rounded-md w-64 overflow-hidden p-1 space-y-px"
     >
       {props.items.length > 0 ? (
-        props.items.map((item, index) => (
+        props.items.map((item, index) => {
+          const Icon = SLASH_ICONS[item.name];
+          return (
           <button
             key={item.name}
             type="button"
             onClick={() => selectItem(index)}
             onMouseEnter={() => setSelectedIndex(index)}
-            className="w-full text-left px-3 py-2 rounded-md transition-colors flex items-start gap-3"
-            style={index === selectedIndex ? { background: '#7C5CFF', color: '#fff' } : { color: '#F5F6F8' }}
+            className={`w-full text-left px-2 py-1.5 rounded-sm transition-colors flex items-center gap-2.5 text-fg ${index === selectedIndex ? 'bg-hover' : ''}`}
           >
-            <span
-              className="text-[11px] font-mono font-bold mt-0.5 w-6 text-center shrink-0 rounded px-1 py-0.5"
-              style={
-                index === selectedIndex
-                  ? { background: 'rgba(255,255,255,0.18)' }
-                  : { background: '#252B36', color: '#52ebcf' }
-              }
-            >
-              {item.icon}
+            <span className="w-7 h-7 flex items-center justify-center shrink-0 rounded-sm bg-raised border border-line text-fg-2 text-[11px] font-mono">
+              {Icon ? <Icon className="size-3.5" strokeWidth={1.75} /> : item.icon}
             </span>
             <span className="min-w-0">
-              <span className="block font-semibold text-sm leading-tight">{item.label}</span>
-              <span
-                className="block text-xs leading-tight"
-                style={{ color: index === selectedIndex ? 'rgba(255,255,255,0.75)' : '#A2A8B5' }}
-              >
+              <span className="block font-medium text-[13px] leading-tight">{item.label}</span>
+              <span className="block text-xs leading-tight text-fg-3 mt-0.5">
                 {item.description}
               </span>
             </span>
           </button>
-        ))
+          );
+        })
       ) : (
-        <p className="text-sm px-3 py-2" style={{ color: '#A2A8B5' }}>
+        <p className="text-[13px] px-3 py-2 text-fg-3">
           No commands found
         </p>
       )}

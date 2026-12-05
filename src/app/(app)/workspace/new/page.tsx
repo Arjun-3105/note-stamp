@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
+import { ArrowLeft, Lightbulb } from 'lucide-react';
 
 export default function NewWorkspacePage() {
   const router = useRouter();
@@ -43,28 +44,27 @@ export default function NewWorkspacePage() {
   };
 
   return (
-    <div className="p-8">
-      <div className="mb-8">
-        <Link href="/workspace" className="text-blue-600 hover:text-blue-700 text-sm">
-          ← Back to Workspaces
+    <div className="page">
+      <div className="max-w-xl mx-auto">
+        <Link href="/workspace" className="inline-flex items-center gap-1 text-xs text-fg-3 hover:text-fg-2 transition-colors mb-4">
+          <ArrowLeft className="size-3.5" strokeWidth={1.75} />
+          Back to Workspaces
         </Link>
-      </div>
 
-      <div className="max-w-2xl mx-auto">
-        <h1 className="text-3xl font-bold text-gray-900 mb-2">Create New Workspace</h1>
-        <p className="text-gray-600 mb-8">
+        <h1 className="text-[22px] font-semibold tracking-tight text-fg mb-1">Create New Workspace</h1>
+        <p className="text-sm text-fg-2 mb-8">
           Organize your learning with dedicated workspaces for each topic or project.
         </p>
 
         {error && (
-          <div className="rounded-lg bg-red-50 p-4 text-red-600 mb-6">
+          <div className="rounded-md bg-danger-soft border border-danger/25 px-4 py-3 text-sm text-danger mb-6">
             Error: {error}
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-6 bg-white rounded-lg p-8 shadow">
+        <form onSubmit={handleSubmit} className="card space-y-5">
           <div>
-            <label htmlFor="title" className="block text-sm font-medium text-gray-700 mb-2">
+            <label htmlFor="title" className="block text-[13px] font-medium text-fg-2 mb-1.5">
               Workspace Title *
             </label>
             <input
@@ -73,16 +73,16 @@ export default function NewWorkspacePage() {
               placeholder="e.g., Advanced TypeScript, Machine Learning Fundamentals"
               value={title}
               onChange={e => setTitle(e.target.value)}
-              className="w-full rounded-lg border border-gray-300 px-4 py-2 focus:border-blue-500 focus:outline-none"
+              className="input"
               autoFocus
             />
-            <p className="mt-1 text-sm text-gray-500">
+            <p className="mt-1.5 text-xs text-fg-3">
               Give your workspace a clear, descriptive name
             </p>
           </div>
 
           <div>
-            <label htmlFor="description" className="block text-sm font-medium text-gray-700 mb-2">
+            <label htmlFor="description" className="block text-[13px] font-medium text-fg-2 mb-1.5">
               Description
             </label>
             <textarea
@@ -91,38 +91,37 @@ export default function NewWorkspacePage() {
               value={description}
               onChange={e => setDescription(e.target.value)}
               rows={4}
-              className="w-full rounded-lg border border-gray-300 px-4 py-2 focus:border-blue-500 focus:outline-none"
+              className="input"
             />
           </div>
 
-          <div className="flex gap-4 pt-4">
-            <button
-              type="submit"
-              disabled={loading}
-              className="flex-1 rounded-lg bg-blue-600 px-6 py-2 text-white font-medium hover:bg-blue-700 disabled:opacity-50"
-            >
-              {loading ? 'Creating...' : 'Create Workspace'}
-            </button>
+          <div className="flex justify-end gap-2 pt-4 border-t border-line">
             <Link
               href="/workspace"
-              className="flex-1 rounded-lg border border-gray-300 px-6 py-2 text-gray-700 font-medium hover:bg-gray-50 text-center"
+              className="btn btn-secondary"
             >
               Cancel
             </Link>
+            <button
+              type="submit"
+              disabled={loading}
+              className="btn btn-primary"
+            >
+              {loading ? 'Creating...' : 'Create Workspace'}
+            </button>
           </div>
         </form>
 
-        <div className="mt-8 rounded-lg bg-blue-50 p-6">
-          <h3 className="font-semibold text-blue-900 mb-3">Workspace Tips</h3>
-          <ul className="space-y-2 text-sm text-blue-800">
-            <li>• Create separate workspaces for different courses, books, or projects</li>
-            <li>• Use descriptive titles so you can easily find them later</li>
-            <li>• You can add sources (videos, PDFs, URLs) to your workspace once created</li>
-            <li>• Track progress and earn badges as you complete learning goals</li>
+        <div className="mt-8">
+          <h3 className="text-sm font-semibold text-fg mb-3">Workspace Tips</h3>
+          <ul className="space-y-2 text-sm text-fg-2">
+            <li className="flex gap-2"><Lightbulb className="size-4 shrink-0 mt-0.5 text-fg-3" strokeWidth={1.75} />Create separate workspaces for different courses, books, or projects</li>
+            <li className="flex gap-2"><Lightbulb className="size-4 shrink-0 mt-0.5 text-fg-3" strokeWidth={1.75} />Use descriptive titles so you can easily find them later</li>
+            <li className="flex gap-2"><Lightbulb className="size-4 shrink-0 mt-0.5 text-fg-3" strokeWidth={1.75} />You can add sources (videos, PDFs, URLs) to your workspace once created</li>
+            <li className="flex gap-2"><Lightbulb className="size-4 shrink-0 mt-0.5 text-fg-3" strokeWidth={1.75} />Track progress and earn badges as you complete learning goals</li>
           </ul>
         </div>
       </div>
     </div>
   );
 }
-

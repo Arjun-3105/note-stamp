@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { isCloze, renderClozeBack, renderClozeFront } from '@/lib/srs/cloze';
 import { formatInterval, STATE_LABEL } from '@/lib/srs/format';
+import { ArrowUpRight, CircleCheck, Loader2 } from 'lucide-react';
 
 export interface SourceJumpTarget {
   sourceId: string;
@@ -38,10 +39,10 @@ interface ReviewCard {
 }
 
 const RATINGS: Array<{ value: 1 | 2 | 3 | 4; label: string; cls: string }> = [
-  { value: 1, label: 'Again', cls: 'bg-[#2a1a1a] border-red-900/40 text-red-400' },
-  { value: 2, label: 'Hard', cls: 'bg-[#2a2314] border-amber-900/40 text-amber-400' },
-  { value: 3, label: 'Good', cls: 'bg-[#10b981] border-[#10b981] text-white' },
-  { value: 4, label: 'Easy', cls: 'bg-[#1a2433] border-sky-900/40 text-sky-400' },
+  { value: 1, label: 'Again', cls: 'bg-danger' },
+  { value: 2, label: 'Hard', cls: 'bg-warn' },
+  { value: 3, label: 'Good', cls: 'bg-success' },
+  { value: 4, label: 'Easy', cls: 'bg-accent' },
 ];
 
 /** Requeue a just-graded card in this session if it is due again within this window. */
@@ -77,7 +78,7 @@ function Emphasised({ text }: { text: string }) {
     <>
       {parts.map((part, i) =>
         part.startsWith('**') && part.endsWith('**') ? (
-          <mark key={i} className="bg-[#7C5CFF]/25 text-white rounded px-1">{part.slice(2, -2)}</mark>
+          <mark key={i} className="bg-accent-soft text-fg rounded-sm px-1">{part.slice(2, -2)}</mark>
         ) : (
           <span key={i}>{part}</span>
         )
@@ -213,20 +214,20 @@ export function ReviewSession({
   if (loading) {
     return (
       <div className="flex items-center justify-center py-14 gap-3">
-        <span className="w-5 h-5 rounded-full border-2 border-[#252B36] border-t-[#7C5CFF] animate-spin" />
-        <span className="text-xs text-[#A2A8B5]">Loading your review queue…</span>
+        <span className="spinner" />
+        <span className="text-sm text-fg-3">Loading your review queue…</span>
       </div>
     );
   }
 
   if (!current) {
     return (
-      <div className="bg-[#151922] rounded-[20px] border border-[#252B36] p-10 text-center space-y-2">
-        <div className="text-2xl">✅</div>
-        <p className="text-sm font-bold text-white">{reviewed > 0 ? `Session done — ${reviewed} reviews` : 'Nothing due right now'}</p>
-        <p className="text-xs text-[#A2A8B5]">Cards come back when you are about to forget them. Check again later, or generate more cards.</p>
-        {error && <p className="text-xs text-red-400">{error}</p>}
-        <button onClick={load} className="mt-2 px-4 py-2 rounded-[10px] bg-[#0F1115] border border-[#252B36] text-xs font-bold text-[#A2A8B5] hover:text-white">Refresh</button>
+      <div className="empty-state">
+        <div className="empty-state-icon"><CircleCheck className="size-4" strokeWidth={1.75} /></div>
+        <p className="text-sm font-semibold text-fg">{reviewed > 0 ? `Session done — ${reviewed} reviews` : 'Nothing due right now'}</p>
+        <p className="text-sm text-fg-2 max-w-sm">Cards come back when you are about to forget them. Check again later, or generate more cards.</p>
+        {error && <p className="text-xs text-danger">{error}</p>}
+        <button onClick={load} className="btn btn-secondary btn-sm mt-2">Refresh</button>
       </div>
     );
   }
@@ -236,20 +237,25 @@ export function ReviewSession({
   const ref = sourceRefLabel(current);
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-3 bg-[#151922] rounded-[14px] border border-[#252B36] px-4 py-2.5 text-[11px] font-bold">
-        <span className="text-sky-400">{counts.fresh} new</span>
-        <span className="text-red-400">{counts.learning} learning</span>
-        <span className="text-[#10b981]">{counts.review} review</span>
-        <span className="ml-auto text-[#A2A8B5]">{reviewed} done this session</span>
+    <div className="space-y-4">
+      <div className="space-y-2">
+        <div className="flex items-center gap-4 text-xs text-fg-3 tabular-nums">
+          <span className="flex items-center gap-1.5"><span className="size-1.5 rounded-full bg-accent" /><span className="text-fg-2">{counts.fresh}</span> new</span>
+          <span className="flex items-center gap-1.5"><span className="size-1.5 rounded-full bg-danger" /><span className="text-fg-2">{counts.learning}</span> learning</span>
+          <span className="flex items-center gap-1.5"><span className="size-1.5 rounded-full bg-success" /><span className="text-fg-2">{counts.review}</span> review</span>
+          <span className="ml-auto"><span className="text-fg-2">{reviewed}</span> / {reviewed + queue.length} this session</span>
+        </div>
+        <div className="progress-track">
+          <div className="progress-fill" style={{ width: `${Math.round((reviewed / Math.max(1, reviewed + queue.length)) * 100)}%` }} />
+        </div>
       </div>
 
       <div
         onClick={() => !editing && setFlipped(f => !f)}
-        className="relative bg-[#151922] rounded-[20px] border border-[#252B36] p-6 min-h-[240px] cursor-pointer select-none"
+        className="relative bg-surface rounded-lg border border-line p-8 min-h-[260px] cursor-pointer select-none transition-colors duration-150 hover:border-line-strong"
       >
         <div className="absolute top-3 right-3 flex items-center gap-1.5">
-          <span className="text-[10px] font-bold px-2 py-1 rounded-full bg-[#0F1115] border border-[#252B36] text-[#A2A8B5]">
+          <span className="chip">
             {STATE_LABEL[current.state] ?? 'Card'}{current.lapses ? ` · ${current.lapses} lapses` : ''}
           </span>
           {ref && (
@@ -264,45 +270,45 @@ export function ReviewSession({
                     startSeconds: current.startSeconds ?? undefined,
                   });
                 }}
-                className="text-[10px] font-bold px-2 py-1 rounded-full bg-[#7C5CFF]/15 border border-[#7C5CFF]/30 text-[#b8a6ff] hover:text-white max-w-[220px] truncate"
+                className="chip chip-accent gap-1 max-w-[220px] transition-colors hover:text-fg"
                 title="Open this passage in the source"
               >
-                ↗ {ref}
+                <ArrowUpRight className="size-3 shrink-0" strokeWidth={1.75} /><span className="truncate">{ref}</span>
               </button>
             ) : (
-              <span className="text-[10px] font-bold px-2 py-1 rounded-full bg-[#0F1115] border border-[#252B36] text-[#A2A8B5] max-w-[220px] truncate">{ref}</span>
+              <span className="chip max-w-[220px] truncate">{ref}</span>
             )
           )}
         </div>
 
         {editing ? (
           <div className="pt-6 space-y-2" onClick={e => e.stopPropagation()}>
-            <label className="block text-[10px] font-bold uppercase tracking-widest text-[#7C5CFF]">Front</label>
-            <textarea value={editing.front} onChange={e => setEditing({ ...editing, front: e.target.value })} rows={3} className="w-full rounded-[10px] bg-[#0F1115] border border-[#252B36] p-2 text-sm text-white" />
-            <label className="block text-[10px] font-bold uppercase tracking-widest text-[#10b981]">Back</label>
-            <textarea value={editing.back} onChange={e => setEditing({ ...editing, back: e.target.value })} rows={3} className="w-full rounded-[10px] bg-[#0F1115] border border-[#252B36] p-2 text-sm text-white" />
+            <label className="label block">Front</label>
+            <textarea value={editing.front} onChange={e => setEditing({ ...editing, front: e.target.value })} rows={3} className="input w-full h-auto py-2 text-sm" />
+            <label className="label block">Back</label>
+            <textarea value={editing.back} onChange={e => setEditing({ ...editing, back: e.target.value })} rows={3} className="input w-full h-auto py-2 text-sm" />
             <div className="flex gap-2">
-              <button disabled={busy} onClick={() => patchCard({ front: editing.front, back: editing.back })} className="px-4 py-1.5 rounded-[10px] bg-[#7C5CFF] text-white text-xs font-bold disabled:opacity-50">Save</button>
-              <button onClick={() => setEditing(null)} className="px-4 py-1.5 rounded-[10px] bg-[#0F1115] border border-[#252B36] text-xs font-bold text-[#A2A8B5]">Cancel</button>
+              <button disabled={busy} onClick={() => patchCard({ front: editing.front, back: editing.back })} className="btn btn-primary btn-sm">Save</button>
+              <button onClick={() => setEditing(null)} className="btn btn-ghost btn-sm">Cancel</button>
             </div>
           </div>
         ) : (
           <div className="pt-6">
-            <p className="text-[10px] font-extrabold uppercase tracking-widest text-[#7C5CFF] mb-2">{cloze ? 'Fill in the blank' : 'Question'}</p>
-            <p className="text-[18px] font-semibold text-white leading-snug whitespace-pre-wrap">{front}</p>
+            <p className="text-xs font-medium text-fg-3 mb-3">{cloze ? 'Fill in the blank' : 'Question'}</p>
+            <p className="text-lg font-medium text-fg leading-snug whitespace-pre-wrap">{front}</p>
             {flipped ? (
-              <div className="mt-5 pt-4 border-t border-[#252B36]">
-                <p className="text-[10px] font-extrabold uppercase tracking-widest text-[#10b981] mb-2">Answer</p>
+              <div className="mt-6 pt-5 border-t border-line">
+                <p className="text-xs font-medium text-fg-3 mb-3">Answer</p>
                 {cloze ? (
-                  <p className="text-[15px] text-[#E8E8EA] leading-relaxed whitespace-pre-wrap"><Emphasised text={renderClozeBack(current.front)} /></p>
+                  <p className="text-[15px] text-fg leading-relaxed whitespace-pre-wrap"><Emphasised text={renderClozeBack(current.front)} /></p>
                 ) : null}
-                {current.back && <p className={`text-[15px] text-[#E8E8EA] leading-relaxed whitespace-pre-wrap ${cloze ? 'mt-2 text-[13px] text-[#A2A8B5]' : ''}`}>{current.back}</p>}
+                {current.back && <p className={`text-[15px] text-fg leading-relaxed whitespace-pre-wrap ${cloze ? 'mt-2 text-[13px] text-fg-2' : ''}`}>{current.back}</p>}
                 {current.extra?.explanation && current.extra.explanation !== current.back && (
-                  <p className="text-xs text-[#A2A8B5] mt-3">{current.extra.explanation}</p>
+                  <p className="text-xs text-fg-2 mt-3">{current.extra.explanation}</p>
                 )}
               </div>
             ) : (
-              <p className="text-[10px] text-[#555] mt-6">Space or click to reveal</p>
+              <p className="text-xs text-fg-3 mt-8">Press <kbd className="kbd">Space</kbd> or click to reveal</p>
             )}
           </div>
         )}
@@ -315,10 +321,10 @@ export function ReviewSession({
               key={r.value}
               disabled={busy}
               onClick={() => grade(r.value)}
-              className={`py-2.5 rounded-[12px] border text-xs font-bold disabled:opacity-50 ${r.cls}`}
+              className="btn btn-secondary h-auto py-2 flex-col gap-0.5"
             >
-              <span className="block">{r.label}</span>
-              <span className="block text-[10px] font-semibold opacity-80">
+              <span className="flex items-center gap-1.5 text-[13px] font-medium text-fg"><span className={`size-1.5 rounded-full ${r.cls}`} />{r.label}</span>
+              <span className="block text-[11px] font-normal text-fg-3 tabular-nums">
                 {current.previews ? formatInterval(current.previews[String(r.value) as '1'] ?? 0) : ''} · {r.value}
               </span>
             </button>
@@ -326,18 +332,18 @@ export function ReviewSession({
         </div>
       ) : (
         !editing && (
-          <button onClick={() => setFlipped(true)} className="w-full py-2.5 rounded-[12px] bg-[#0F1115] border border-[#252B36] text-xs font-bold text-white">
-            Show answer (Space)
+          <button onClick={() => setFlipped(true)} className="btn btn-primary btn-lg w-full">
+            Show answer <kbd className="kbd">Space</kbd>
           </button>
         )
       )}
 
-      <div className="flex items-center gap-2 text-[11px]">
-        <button disabled={busy || !!editing} onClick={() => setEditing({ front: current.front, back: current.back })} className="px-3 py-1 rounded-full bg-[#0F1115] border border-[#252B36] text-[#A2A8B5] hover:text-white disabled:opacity-40">Edit card</button>
-        <button disabled={busy} onClick={() => patchCard({ suspended: true })} className="px-3 py-1 rounded-full bg-[#0F1115] border border-[#252B36] text-[#A2A8B5] hover:text-white disabled:opacity-40">Suspend</button>
-        <span className="ml-auto text-[#555]">1 Again · 2 Hard · 3 Good · 4 Easy</span>
+      <div className="flex items-center gap-1 text-xs">
+        <button disabled={busy || !!editing} onClick={() => setEditing({ front: current.front, back: current.back })} className="btn btn-ghost btn-sm">Edit card</button>
+        <button disabled={busy} onClick={() => patchCard({ suspended: true })} className="btn btn-ghost btn-sm">Suspend</button>
+        <span className="ml-auto flex items-center gap-1.5 text-fg-3"><kbd className="kbd">1</kbd>–<kbd className="kbd">4</kbd> to grade</span>
       </div>
-      {error && <div className="text-xs text-red-400 bg-red-950/30 border border-red-900 rounded p-2">{error}</div>}
+      {error && <div className="text-xs text-danger bg-danger-soft border border-danger/25 rounded-sm px-3 py-2">{error}</div>}
     </div>
   );
 }
@@ -377,19 +383,19 @@ function BrowseCards({ sourceId, reloadSignal, onChanged }: { sourceId: string; 
     }
   };
 
-  if (loading) return <p className="text-xs text-[#A2A8B5] py-6 text-center">Loading cards…</p>;
-  if (error) return <p className="text-xs text-red-400">{error}</p>;
-  if (cards.length === 0) return <p className="text-xs text-[#A2A8B5] py-6 text-center">No cards yet. Generate a deck first.</p>;
+  if (loading) return <div className="flex items-center justify-center gap-2 py-6 text-sm text-fg-3"><span className="spinner" />Loading cards…</div>;
+  if (error) return <p className="text-xs text-danger">{error}</p>;
+  if (cards.length === 0) return <div className="empty-state"><p className="text-sm text-fg-2">No cards yet. Generate a deck first.</p></div>;
 
   return (
-    <div className="bg-[#151922] rounded-[16px] border border-[#252B36] p-3">
-      <div className="space-y-1 max-h-[420px] overflow-y-auto">
+    <div className="bg-surface rounded-lg border border-line p-2">
+      <div className="space-y-0.5 max-h-[420px] overflow-y-auto">
         {cards.map(c => (
-          <div key={c.id} className={`px-3 py-2 rounded-[8px] flex items-center gap-2 text-xs ${c.suspended ? 'opacity-50' : ''} hover:bg-[#0F1115]`}>
-            <span className="w-16 shrink-0 text-[10px] font-bold text-[#A2A8B5]">{STATE_LABEL[c.state]}</span>
-            <span className="flex-1 truncate text-[#E8E8EA]" title={c.front}>{isCloze(c.front) ? renderClozeFront(c.front) : c.front}</span>
-            <span className="shrink-0 text-[10px] text-[#555]">{c.state === 0 ? 'new' : `due ${new Date(c.due).toLocaleDateString()}`}</span>
-            <button onClick={() => toggleSuspend(c)} className="shrink-0 text-[10px] px-2 py-0.5 rounded-full bg-[#0F1115] border border-[#252B36] text-[#A2A8B5] hover:text-white">
+          <div key={c.id} className={`px-3 py-2 rounded-sm flex items-center gap-3 text-sm transition-colors ${c.suspended ? 'opacity-60' : ''} hover:bg-hover`}>
+            <span className="w-16 shrink-0 text-xs text-fg-3">{STATE_LABEL[c.state]}</span>
+            <span className="flex-1 truncate text-fg" title={c.front}>{isCloze(c.front) ? renderClozeFront(c.front) : c.front}</span>
+            <span className="shrink-0 text-xs text-fg-3 tabular-nums">{c.state === 0 ? 'new' : `due ${new Date(c.due).toLocaleDateString()}`}</span>
+            <button onClick={() => toggleSuspend(c)} className="btn btn-ghost btn-sm shrink-0">
               {c.suspended ? 'Unsuspend' : 'Suspend'}
             </button>
           </div>
@@ -467,21 +473,21 @@ export function FlashcardsView({
 
   return (
     <div className="max-w-3xl space-y-4">
-      <div className="bg-[#151922] rounded-[16px] border border-[#252B36] p-4 flex flex-wrap items-center gap-3">
-        <div className="flex items-center gap-1 p-1 rounded-[10px] bg-[#0F1115] border border-[#252B36]">
+      <div className="bg-surface rounded-lg border border-line p-3 flex flex-wrap items-center gap-3">
+        <div className="tabs">
           {(['review', 'browse'] as const).map(t => (
-            <button key={t} onClick={() => setTab(t)} className={`px-3 py-1 text-xs font-bold rounded-[8px] capitalize ${tab === t ? 'bg-[#7C5CFF] text-white' : 'text-[#A2A8B5]'}`}>{t}</button>
+            <button key={t} onClick={() => setTab(t)} className={`tab capitalize ${tab === t ? 'active' : ''}`}>{t}</button>
           ))}
         </div>
         {summary && (
-          <span className="text-[11px] text-[#A2A8B5]">
-            <b className="text-white">{summary.dueNow}</b> due · <b className="text-white">{summary.newAvailableToday}</b> new today · {summary.total} cards
+          <span className="text-xs text-fg-3 tabular-nums">
+            <span className="font-medium text-fg">{summary.dueNow}</span> due · <span className="font-medium text-fg">{summary.newAvailableToday}</span> new today · {summary.total} cards
           </span>
         )}
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 p-1 rounded-[10px] bg-[#0F1115] border border-[#252B36]">
-            <button onClick={() => setScope('entire')} className={`px-2.5 py-1 text-[11px] font-bold rounded-[8px] ${scope === 'entire' ? 'bg-[#252B36] text-white' : 'text-[#A2A8B5]'}`}>Whole source</button>
-            <button onClick={() => setScope('chunk')} className={`px-2.5 py-1 text-[11px] font-bold rounded-[8px] ${scope === 'chunk' ? 'bg-[#252B36] text-white' : 'text-[#A2A8B5]'}`}>One passage</button>
+          <div className="tabs">
+            <button onClick={() => setScope('entire')} className={`tab ${scope === 'entire' ? 'active' : ''}`}>Whole source</button>
+            <button onClick={() => setScope('chunk')} className={`tab ${scope === 'chunk' ? 'active' : ''}`}>One passage</button>
           </div>
           {scope === 'chunk' && (
             <input
@@ -490,22 +496,22 @@ export function FlashcardsView({
               max={chunksCount ?? undefined}
               value={chunkIndex + 1}
               onChange={e => setChunkIndex(Math.max(0, (parseInt(e.target.value) || 1) - 1))}
-              className="w-16 px-2 py-1 rounded bg-[#0F1115] border border-[#252B36] text-xs text-white"
+              className="input w-16 h-8 px-2 text-xs tabular-nums"
               title="Passage number"
             />
           )}
-          <label className="flex items-center gap-1.5 text-[11px] text-[#A2A8B5] cursor-pointer">
+          <label className="flex items-center gap-1.5 text-xs text-fg-2 cursor-pointer">
             <input type="checkbox" checked={includeNotes} onChange={e => setIncludeNotes(e.target.checked)} /> Use my notes
           </label>
-          <button onClick={generate} disabled={generating} className="px-4 py-2 rounded-[10px] bg-[#7C5CFF] text-white text-xs font-bold hover:bg-[#6b4fe0] disabled:opacity-50 flex items-center gap-2">
-            {generating && <span className="w-3 h-3 rounded-full border-2 border-white/30 border-t-white animate-spin" />}
+          <button onClick={generate} disabled={generating} className="btn btn-secondary">
+            {generating && <Loader2 className="size-4 animate-spin" strokeWidth={1.75} />}
             {generating ? 'Generating & fact-checking…' : 'Generate cards'}
           </button>
         </div>
       </div>
 
-      {notice && <div className="text-xs text-emerald-300 bg-emerald-500/10 border border-emerald-500/20 rounded p-2">{notice}</div>}
-      {error && <div className="text-xs text-red-400 bg-red-950/30 border border-red-900 rounded p-2">{error}</div>}
+      {notice && <div className="text-xs text-success bg-success-soft border border-success/25 rounded-sm px-3 py-2">{notice}</div>}
+      {error && <div className="text-xs text-danger bg-danger-soft border border-danger/25 rounded-sm px-3 py-2">{error}</div>}
 
       {tab === 'review' ? (
         <ReviewSession scope={{ sourceId }} onJumpToSource={onJumpToSource} reloadSignal={reloadSignal} onChanged={loadSummary} />

@@ -8,7 +8,7 @@ import { Panel, Group as PanelGroup, Separator as PanelResizeHandle } from "reac
 import { Source } from '@/lib/db/sources';
 import { Workspace } from '@/lib/db/workspaces';
 import { SourceViewer } from '@/components/learn/SourceViewer';
-import { AssistantPanel, MODE_META } from '@/components/assistant/AssistantPanel';
+import { AssistantPanel, MODE_META, MODE_ICONS } from '@/components/assistant/AssistantPanel';
 import type { AssistantMode, FocusTopic, RoadmapNodeInfo, PendingPrompt } from '@/components/assistant/AssistantPanel';
 import { StudyGuidePanel, type StudyGuideJump } from '@/components/assistant/StudyGuidePanel';
 import { TopicRoadmap } from '@/components/learn/TopicRoadmap';
@@ -19,6 +19,11 @@ import { FlashcardsView } from '@/components/learn/FlashcardsView';
 import { QuizView } from '@/components/learn/QuizView';
 import { PracticeView } from '@/components/learn/PracticeView';
 import { ApiKeyModal } from '@/components/keys/ApiKeyModal';
+import {
+  AlertTriangle, ArrowLeft, ArrowRight, Check, ChevronDown, ChevronRight, KeyRound,
+  PanelLeftClose, PanelLeftOpen, PanelRightClose, PanelRightOpen, Sigma, Sparkles, Star, TerminalSquare,
+  ArrowRightToLine, Cpu, CircleCheck,
+} from 'lucide-react';
 
 const BlockNoteEditor = dynamic(
   () => import('@/components/editor/BlockNoteEditor').then(m => m.BlockNoteEditor),
@@ -28,8 +33,8 @@ const BlockNoteEditor = dynamic(
 const CodeSandbox = dynamic(
   () => import('@/components/sandbox/CodeSandbox').then(m => m.CodeSandbox),
   { ssr: false, loading: () => (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#64748b', fontSize: 13 }}>
-      Loading Python Sandbox…
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, height: '100%', color: 'var(--color-fg-3)', fontSize: 13 }}>
+      <span className="spinner" />Loading Python sandbox…
     </div>
   )}
 );
@@ -37,18 +42,18 @@ const CodeSandbox = dynamic(
 const MathWhiteboard = dynamic(
   () => import('@/components/math/MathWhiteboard').then(m => m.MathWhiteboard),
   { ssr: false, loading: () => (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#64748b', fontSize: 13 }}>
-      Loading Math Whiteboard…
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8, height: '100%', color: 'var(--color-fg-3)', fontSize: 13 }}>
+      <span className="spinner" />Loading math whiteboard…
     </div>
   )}
 );
 
 const SOURCE_META: Record<string, { icon: string; label: string; color: string }> = {
-  youtube: { icon: '▶', label: 'YouTube',  color: '#ef4444' },
-  pdf:     { icon: '⬜', label: 'PDF',      color: '#3b82f6' },
-  url:     { icon: '⬡', label: 'Article',  color: '#10b981' },
-  text:    { icon: '✎', label: 'Text',      color: '#7C5CFF' },
-  github:  { icon: '⊞', label: 'GitHub',   color: '#10b981' },
+  youtube: { icon: '▶', label: 'YouTube',  color: 'var(--color-fg)' },
+  pdf:     { icon: '⬜', label: 'PDF',      color: 'var(--color-fg)' },
+  url:     { icon: '⬡', label: 'Article',  color: 'var(--color-fg)' },
+  text:    { icon: '✎', label: 'Text',     color: 'var(--color-fg)' },
+  github:  { icon: '⊞', label: 'GitHub',   color: 'var(--color-fg)' },
 };
 
 const TABS = ['Learn', 'Guide', 'Notes', 'Flashcards', 'Quiz', 'Practice', 'Sandbox', 'Math'];
@@ -259,18 +264,18 @@ export default function SourceDetailPage({
   }, []);
 
   if (loading) return (
-    <div className="flex h-screen items-center justify-center bg-[#0F1115]">
-      <div className="flex items-center gap-3 text-[#A2A8B5] text-sm font-medium">
-        <span className="w-4 h-4 rounded-full border-2 border-[#252B36] border-t-[#7C5CFF] animate-spin" />
+    <div className="flex h-screen items-center justify-center bg-canvas">
+      <div className="flex items-center gap-3 text-fg-2 text-sm font-medium">
+        <span className="spinner" />
         Loading workspace…
       </div>
     </div>
   );
 
   if (error || !workspace || !source) return (
-    <div className="flex flex-col h-screen items-center justify-center bg-[#0F1115] gap-3">
-      <p className="text-[#FF6A6A] text-sm font-semibold">{error || 'Source not found'}</p>
-      <Link href={`/workspace/${id}`} className="text-[#7C5CFF] text-sm font-bold hover:underline">← Back to Workspace</Link>
+    <div className="flex flex-col h-screen items-center justify-center bg-canvas gap-3">
+      <p className="text-danger text-sm font-medium">{error || 'Source not found'}</p>
+      <Link href={`/workspace/${id}`} className="btn btn-secondary btn-sm"><ArrowLeft strokeWidth={1.75} />Back to workspace</Link>
     </div>
   );
 
@@ -290,38 +295,30 @@ export default function SourceDetailPage({
   }));
 
   return (
-    <div
-      className="flex flex-col h-screen overflow-hidden bg-[#0F1115] text-[#F5F6F8]"
-      style={{ fontFamily: "Geist, 'Inter', sans-serif" }}
-    >
+    <div className="flex flex-col h-screen overflow-hidden bg-canvas text-fg">
       {/* ── Header ── */}
-      <header className="h-14 shrink-0 border-b border-[#252B36] flex items-center justify-between px-4 bg-[#0F1115] relative z-20">
-        <div className="flex items-center gap-3">
+      <header className="h-12 shrink-0 border-b border-line flex items-center justify-between gap-3 px-3 bg-canvas relative z-20">
+        <div className="flex items-center gap-1 min-w-0">
           <Link
             href={`/workspace/${id}`}
-            className="flex items-center justify-center w-8 h-8 rounded-full bg-[#1e1e28] hover:bg-[#2a2a35] transition-colors"
+            className="btn btn-ghost btn-icon btn-sm"
+            aria-label="Back to workspace"
+            title="Back to workspace"
           >
-            <span className="text-[#A2A8B5] group-hover:text-white transition-colors">←</span>
+            <ArrowLeft strokeWidth={1.75} />
           </Link>
           <button
             onClick={() => setSourceOpen(prev => !prev)}
-            className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-[#252B36] transition-colors text-[#A2A8B5] hover:text-[#F5F6F8]"
+            className="btn btn-ghost btn-icon btn-sm"
             title={sourceOpen ? 'Hide source panel' : 'Show source panel'}
+            aria-label={sourceOpen ? 'Hide source panel' : 'Show source panel'}
           >
-            {sourceOpen ? (
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/>
-              </svg>
-            ) : (
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="3" x2="3" y2="21"/>
-              </svg>
-            )}
+            {sourceOpen ? <PanelLeftClose strokeWidth={1.75} /> : <PanelLeftOpen strokeWidth={1.75} />}
           </button>
-          <div className="flex items-center gap-2 text-[12px] font-semibold text-[#A2A8B5]">
-            <Link href={`/workspace/${id}`} className="hover:text-[#F5F6F8] transition-colors">{workspace.title}</Link>
-            <span className="text-gray-600 shrink-0">›</span>
-            <span className="text-[#F5F6F8] font-bold truncate">{title}</span>
+          <div className="flex items-center gap-1.5 text-[13px] text-fg-3 min-w-0 ml-1">
+            <Link href={`/workspace/${id}`} className="hover:text-fg transition-colors truncate max-w-[200px]">{workspace.title}</Link>
+            <ChevronRight className="size-3.5 shrink-0" strokeWidth={1.75} />
+            <span className="text-fg font-medium truncate">{title}</span>
           </div>
         </div>
 
@@ -330,49 +327,42 @@ export default function SourceDetailPage({
           <div className="relative">
             <button
               onClick={() => setShowModeMenu(o => !o)}
-              className="flex items-center gap-2 px-3 py-1.5 rounded-[10px] text-xs font-bold border transition-all hover:opacity-90"
-              style={{
-                background: `${currentModeMeta.color}15`,
-                color: currentModeMeta.color,
-                borderColor: `${currentModeMeta.color}35`,
-              }}
+              className="btn btn-secondary btn-sm"
+              aria-haspopup="menu"
+              aria-expanded={showModeMenu}
             >
-              <span className="w-2 h-2 rounded-full" style={{ background: currentModeMeta.color }} />
+              {(() => { const CurrentModeIcon = MODE_ICONS[aiMode]; return <CurrentModeIcon className="text-fg-2" strokeWidth={1.75} />; })()}
               {currentModeMeta.label}
-              <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-                <polyline points="6 9 12 15 18 9" />
-              </svg>
+              <ChevronDown className="!size-3 text-fg-3" strokeWidth={1.75} />
             </button>
 
             {/* Mode dropdown */}
             {showModeMenu && (
               <div
-                className="absolute top-full mt-2 left-1/2 -translate-x-1/2 w-52 rounded-2xl overflow-hidden shadow-2xl z-50"
-                style={{ background: '#18181f', border: '1px solid #2a2a38' }}
+                className="overlay absolute top-full mt-1.5 left-1/2 -translate-x-1/2 w-56 !rounded-md overflow-hidden p-1 z-50"
+                role="menu"
               >
                 {(Object.entries(MODE_META) as [AssistantMode, typeof currentModeMeta][])
                   .filter(([k]) => k !== 'quiz_hint')
-                  .map(([key, m]) => (
+                  .map(([key, m]) => {
+                    const ModeIcon = MODE_ICONS[key];
+                    return (
                     <button
                       key={key}
                       onClick={() => { setAiMode(key); setAiOpen(true); setShowModeMenu(false); }}
-                      className="w-full text-left px-4 py-3 flex items-center gap-3 transition-colors hover:bg-[#1e1e28]"
-                      style={{ borderBottom: '1px solid #1e1e28' }}
+                      role="menuitem"
+                      className={`w-full text-left h-8 px-2 rounded-sm flex items-center gap-2.5 transition-colors hover:bg-hover ${aiMode === key ? 'bg-raised' : ''}`}
                     >
-                      <span className="w-7 h-7 rounded-xl flex items-center justify-center text-sm shrink-0"
-                        style={{ background: `${m.color}1a` }}>
-                        {m.icon}
+                      <ModeIcon className="size-4 shrink-0 text-fg-2" strokeWidth={1.75} />
+                      <span className={`text-[13px] font-medium ${aiMode === key ? 'text-fg' : 'text-fg-2'}`}>
+                        {m.label}
                       </span>
-                      <div>
-                        <div className="text-[13px] font-semibold" style={{ color: aiMode === key ? m.color : '#e8e8ea' }}>
-                          {m.label}
-                        </div>
-                      </div>
                       {aiMode === key && (
-                        <div className="ml-auto w-1.5 h-1.5 rounded-full" style={{ background: m.color }} />
+                        <Check className="ml-auto size-3.5 text-accent-fg" strokeWidth={2} />
                       )}
                     </button>
-                  ))}
+                    );
+                  })}
               </div>
             )}
           </div>
@@ -380,9 +370,9 @@ export default function SourceDetailPage({
 
         {/* Right: save status & toggle AI */}
         <div className="flex items-center gap-3">
-          <div className="flex items-center gap-1.5 text-[11px] text-[#A2A8B5]">
+          <div className="flex items-center gap-1.5 text-xs text-fg-3">
             {saveStatus === 'saving' && <span>Saving…</span>}
-            {saveStatus === 'saved' && <span className="text-[#42C67A] font-bold">✓ Saved</span>}
+            {saveStatus === 'saved' && <span className="inline-flex items-center gap-1 text-success font-medium"><Check className="size-3" strokeWidth={2} />Saved</span>}
           </div>
           <button
             onClick={() => {
@@ -393,36 +383,29 @@ export default function SourceDetailPage({
                 setTimeout(() => aiPanelRef.current?.expand(), 0);
               }
             }}
-            className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-[#252B36] transition-colors text-[#A2A8B5] hover:text-[#F5F6F8]"
+            className="btn btn-ghost btn-icon btn-sm"
             title={aiOpen ? 'Hide AI panel' : 'Show AI panel'}
+            aria-label={aiOpen ? 'Hide AI panel' : 'Show AI panel'}
           >
-            {aiOpen ? (
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/>
-              </svg>
-            ) : (
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/>
-              </svg>
-            )}
+            {aiOpen ? <PanelRightClose strokeWidth={1.75} /> : <PanelRightOpen strokeWidth={1.75} />}
           </button>
         </div>
       </header>
 
       {/* ── Body: roadmap mode gets its own 2-column layout ── */}
       {aiMode === 'roadmap_guide' ? (
-        <PanelGroup orientation="horizontal" className="flex flex-1 overflow-hidden bg-[#0F1115]">
+        <PanelGroup orientation="horizontal" className="flex flex-1 overflow-hidden bg-canvas">
           {/* Left: source */}
           {sourceOpen && (
             <>
-              <Panel defaultSize={38} minSize={20} className="flex flex-col bg-black">
+              <Panel defaultSize={38} minSize={20} className="flex flex-col bg-canvas">
                 <SourceViewer ref={sourceViewerRef} sourceId={source.$id} sourceType={source.sourceType} url={source.url} title={source.title} />
               </Panel>
-              <PanelResizeHandle className="w-1 bg-[#252B36] hover:bg-[#7C5CFF] transition-colors cursor-col-resize" />
+              <PanelResizeHandle className="w-px bg-line hover:bg-accent transition-colors cursor-col-resize" />
             </>
           )}
           {/* Right: full learning map */}
-          <Panel className="flex flex-col bg-[#0F1115]">
+          <Panel className="flex flex-col bg-canvas">
             <LearningMapView
               nodes={roadmapNodes}
               edges={roadmapEdges}
@@ -437,43 +420,43 @@ export default function SourceDetailPage({
       ) : (
 
       /* ── 3-column body (all other modes) ── */
-      <PanelGroup orientation="horizontal" className="flex flex-1 overflow-hidden bg-[#0F1115]">
+      <PanelGroup orientation="horizontal" className="flex flex-1 overflow-hidden bg-canvas">
 
         {/* Column 1: Source Viewer */}
         {sourceOpen && (
           <>
-            <Panel panelRef={sourcePanelRef} collapsible defaultSize={38} minSize={20} className="flex flex-col bg-black">
+            <Panel panelRef={sourcePanelRef} collapsible defaultSize={38} minSize={20} className="flex flex-col bg-canvas">
               <SourceViewer ref={sourceViewerRef} sourceId={source.$id} sourceType={source.sourceType} url={source.url} title={source.title} />
             </Panel>
-            <PanelResizeHandle className="w-1 bg-[#252B36] hover:bg-[#7C5CFF] transition-colors cursor-col-resize" />
+            <PanelResizeHandle className="w-px bg-line hover:bg-accent transition-colors cursor-col-resize" />
           </>
         )}
 
         {/* Column 2: Center workspace */}
-        <Panel className="flex flex-col relative bg-[#0F1115]">
+        <Panel className="flex flex-col relative bg-canvas">
 
           {/* Title + tabs */}
-          <div className="px-7 pt-5 pb-0 shrink-0">
-            <h1 className="text-[20px] font-bold mb-4 leading-snug text-[#F5F6F8] truncate">{title}</h1>
-            <div className="flex items-center gap-0.5 border-b border-[#252B36]">
+          <div className="px-6 pt-5 pb-0 shrink-0">
+            <h1 className="text-xl font-semibold tracking-tight mb-3 leading-snug text-fg truncate">{title}</h1>
+            <div className="flex items-center gap-1 border-b border-line overflow-x-auto" role="tablist" style={{ scrollbarWidth: 'none' }}>
               {TABS.map(tab => {
-                const label = tab === 'Sandbox' ? '⚙ Sandbox' : tab === 'Math' ? '∑ Math' : tab;
-                const accent = tab === 'Sandbox' ? '#10b981' : tab === 'Math' ? '#f59e0b' : '#7C5CFF';
+                const icon = tab === 'Sandbox'
+                  ? <TerminalSquare className="size-3.5" strokeWidth={1.75} />
+                  : tab === 'Math'
+                    ? <Sigma className="size-3.5" strokeWidth={1.75} />
+                    : null;
                 return (
                 <button
                   key={tab}
+                  role="tab"
+                  aria-selected={activeTab === tab}
                   onClick={() => setActiveTab(tab)}
-                  className="px-3 py-2 text-[13px] font-semibold transition-all relative"
-                  style={{
-                    color: activeTab === tab ? '#F5F6F8' : '#A2A8B5',
-                  }}
+                  className={`h-9 px-2.5 inline-flex items-center gap-1.5 text-[13px] font-medium whitespace-nowrap transition-colors relative ${activeTab === tab ? 'text-fg' : 'text-fg-3 hover:text-fg-2'}`}
                 >
-                  {label}
+                  {icon}
+                  {tab}
                   {activeTab === tab && (
-                    <span
-                      className="absolute bottom-0 left-0 right-0 h-[2px] rounded-full"
-                      style={{ background: accent }}
-                    />
+                    <span className="absolute -bottom-px left-1.5 right-1.5 h-px bg-fg" />
                   )}
                 </button>
               )})}
@@ -481,7 +464,7 @@ export default function SourceDetailPage({
           </div>
 
           {/* Tab content */}
-          <div className="flex-1 overflow-y-auto px-7 py-5">
+          <div className="flex-1 overflow-y-auto px-6 py-5">
 
             {/* ── LEARN TAB ── */}
             {activeTab === 'Learn' && (
@@ -489,31 +472,31 @@ export default function SourceDetailPage({
 
                 {/* Roadmap / concept map error banner */}
                 {roadmapError && (
-                  <div className="bg-[#1a1625] rounded-[20px] p-5 border border-[#7C5CFF]/30 space-y-3">
+                  <div className="bg-surface rounded-lg p-4 border border-warn/30 space-y-3">
                     <div className="flex items-start gap-3">
-                      <span className="text-xl shrink-0">⚠️</span>
+                      <AlertTriangle className="size-4 text-warn shrink-0 mt-0.5" strokeWidth={1.75} />
                       <div className="flex-1">
-                        <h3 className="text-sm font-bold text-white">
-                          {roadmapError.isCreditsExhausted ? 'AI Ran Out of Credits / Quota Limit' : 'Concept Map Generation Failed'}
+                        <h3 className="text-sm font-semibold text-fg">
+                          {roadmapError.isCreditsExhausted ? 'AI ran out of credits / quota limit' : 'Concept map generation failed'}
                         </h3>
-                        <p className="text-[13px] text-[#A2A8B5] mt-1 leading-relaxed">
+                        <p className="text-[13px] text-fg-2 mt-1 leading-relaxed">
                           {roadmapError.message}
                         </p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2 pt-1 pl-8">
+                    <div className="flex items-center gap-2 pl-7">
                       {roadmapError.isCreditsExhausted && (
                         <button
                           onClick={() => setShowApiKeyModal(true)}
-                          className="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-[#7C5CFF] text-white hover:bg-[#6c4fe0] transition-colors flex items-center gap-1.5"
+                          className="btn btn-primary btn-sm"
                         >
-                          <span>🔑</span>
-                          <span>Add Your Own API Key</span>
+                          <KeyRound strokeWidth={1.75} />
+                          <span>Add your own API key</span>
                         </button>
                       )}
                       <button
                         onClick={() => generateRoadmap(false)}
-                        className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#252B36] text-[#A2A8B5] hover:text-white transition-colors"
+                        className="btn btn-secondary btn-sm"
                       >
                         Retry
                       </button>
@@ -523,10 +506,10 @@ export default function SourceDetailPage({
 
                 {/* Roadmap / concept map */}
                 {(roadmapLoading || roadmapNodes.length > 0) && (
-                  <div className="bg-[#151922] rounded-[20px] border border-[#252B36] overflow-hidden">
+                  <div className="bg-surface rounded-lg border border-line overflow-hidden">
                     {roadmapLoading ? (
-                      <div className="flex items-center gap-2 px-5 py-4 text-[12px] text-[#A2A8B5]">
-                        <span className="w-3 h-3 rounded-full border-2 border-[#252B36] border-t-[#7C5CFF] animate-spin" />
+                      <div className="flex items-center gap-2 px-5 py-4 text-xs text-fg-3">
+                        <span className="spinner" />
                         Mapping concepts from {source.sourceType}…
                       </div>
                     ) : (
@@ -543,28 +526,29 @@ export default function SourceDetailPage({
                 )}
 
                 {/* Overview card */}
-                <div className="bg-[#151922] rounded-[20px] p-6 border border-[#252B36] space-y-4">
-                  <h2 className="text-base font-bold flex items-center gap-2" style={{ color: '#7C5CFF' }}>
-                    Let's understand this ⚡
+                <div className="bg-surface rounded-lg p-5 border border-line space-y-3">
+                  <h2 className="text-base font-semibold tracking-tight flex items-center gap-2 text-fg">
+                    <Sparkles className="size-4 text-fg-3" strokeWidth={1.75} />
+                    Let&apos;s understand this
                   </h2>
 
                   {parsedMeta?.description ? (
-                    <p className="text-[14px] leading-relaxed text-[#A2A8B5]">
+                    <p className="text-sm leading-relaxed text-fg-2">
                       {parsedMeta.description}
                     </p>
                   ) : (
-                    <p className="text-[14px] leading-relaxed text-[#A2A8B5]">
-                      Use the <strong className="text-white">AI Teacher</strong> on the right to get a live, interactive explanation of <strong className="text-white">{title}</strong>. Ask questions, request analogies, or get step-by-step breakdowns.
+                    <p className="text-sm leading-relaxed text-fg-2">
+                      Use the <strong className="text-fg font-medium">AI Teacher</strong> on the right to get a live, interactive explanation of <strong className="text-fg font-medium">{title}</strong>. Ask questions, request analogies, or get step-by-step breakdowns.
                     </p>
                   )}
 
                   {/* Source badge */}
-                  <div className="flex items-center gap-2 bg-[#0F1115] px-3 py-2 rounded-[10px] border border-[#252B36] w-fit">
-                    <span className="text-[11px] font-bold text-[#A2A8B5] uppercase tracking-widest">Source</span>
-                    <span className="text-[12px] font-bold" style={{ color: meta.color }}>{meta.label}</span>
+                  <div className="flex items-center gap-2 pt-1 w-fit max-w-full">
+                    <span className="text-xs text-fg-3">Source</span>
+                    <span className="chip" style={{ color: meta.color }}>{meta.label}</span>
                     {source.url && (
                       <a href={source.url} target="_blank" rel="noreferrer"
-                        className="text-[12px] text-[#7C5CFF] hover:underline truncate max-w-[220px] ml-1">
+                        className="text-xs text-accent-fg hover:underline truncate max-w-[220px]">
                         {source.url}
                       </a>
                     )}
@@ -576,23 +560,22 @@ export default function SourceDetailPage({
 
                 {/* Key Topics (from roadmap) */}
                 {roadmapNodes.length > 0 && (
-                  <div className="bg-[#151922] rounded-[20px] p-5 border border-[#252B36]">
-                    <h3 className="text-[13px] font-bold mb-4 text-[#F5F6F8]">Key Topics</h3>
-                    <div className="space-y-2">
+                  <div className="bg-surface rounded-lg border border-line overflow-hidden">
+                    <h3 className="text-sm font-semibold px-5 pt-4 pb-3 text-fg">Key topics</h3>
+                    <div className="border-t border-line divide-y divide-line">
                       {roadmapNodes.slice(0, 6).map((node, i) => (
                         <div
                           key={node.id}
-                          className="flex items-center justify-between p-3 bg-[#0F1115] rounded-[10px] border border-[#252B36] cursor-pointer hover:border-[#7C5CFF]/40 transition-colors group"
+                          className="flex items-center justify-between px-5 py-2.5 cursor-pointer hover:bg-hover transition-colors group"
                           onClick={() => handleSelectTopic(node)}
                         >
                           <div className="flex items-center gap-2.5">
-                            <div className="w-5 h-5 rounded-full border border-[#252B36] flex items-center justify-center shrink-0"
-                              style={{ borderColor: i === 0 ? '#7C5CFF40' : undefined }}>
-                              {i === 0 && <div className="w-2 h-2 rounded-full bg-[#7C5CFF]" />}
+                            <div className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 ${i === 0 ? 'border-accent/50' : 'border-line-strong'}`}>
+                              {i === 0 && <div className="w-1.5 h-1.5 rounded-full bg-accent" />}
                             </div>
-                            <span className="text-[13px] font-semibold text-[#F5F6F8]">{node.label}</span>
+                            <span className="text-[13px] font-medium text-fg">{node.label}</span>
                           </div>
-                          <span className="text-[#A2A8B5] group-hover:text-[#7C5CFF] transition-colors">→</span>
+                          <ArrowRight className="size-3.5 text-fg-3 group-hover:text-fg transition-colors" strokeWidth={1.75} />
                         </div>
                       ))}
                     </div>
@@ -601,19 +584,20 @@ export default function SourceDetailPage({
 
                 {/* Related concepts (static from roadmap edges) */}
                 {roadmapNodes.length > 0 && (
-                  <div className="bg-[#151922] rounded-[20px] p-5 border border-[#252B36]">
-                    <h3 className="text-[13px] font-bold mb-3 text-[#F5F6F8]">Related Concepts</h3>
-                    <div className="space-y-2">
+                  <div className="bg-surface rounded-lg border border-line overflow-hidden">
+                    <h3 className="text-sm font-semibold px-5 pt-4 pb-3 text-fg">Related concepts</h3>
+                    <div className="border-t border-line divide-y divide-line">
                       {roadmapNodes.slice(0, 3).map((node, i) => {
                         const statuses = ['Review', 'Next', 'Soon'];
-                        const statusColors = ['#42C67A', '#7C5CFF', '#A2A8B5'];
+                        const statusChips = ['chip chip-success', 'chip chip-accent', 'chip'];
+                        const statusDots = ['bg-success', 'bg-accent', 'bg-fg-3'];
                         return (
-                          <div key={node.id} className="flex items-center justify-between p-2.5 rounded-[10px] border border-[#252B36]">
-                            <div className="flex items-center gap-2">
-                              <span className="w-2 h-2 rounded-full" style={{ background: statusColors[i] }} />
-                              <span className="text-[13px] text-[#F5F6F8]">{node.label}</span>
+                          <div key={node.id} className="flex items-center justify-between px-5 py-2.5">
+                            <div className="flex items-center gap-2.5">
+                              <span className={`w-1.5 h-1.5 rounded-full ${statusDots[i]}`} />
+                              <span className="text-[13px] text-fg">{node.label}</span>
                             </div>
-                            <span className="text-[11px] font-bold" style={{ color: statusColors[i] }}>
+                            <span className={statusChips[i]}>
                               {statuses[i]}
                             </span>
                           </div>
@@ -625,13 +609,12 @@ export default function SourceDetailPage({
 
                 {/* Key Takeaway (from meta) */}
                 {parsedMeta?.summary && (
-                  <div className="rounded-[20px] p-5 border"
-                    style={{ background: 'rgba(124,92,255,0.04)', borderColor: 'rgba(124,92,255,0.2)' }}>
+                  <div className="rounded-lg p-5 bg-surface border border-line border-l-2 border-l-accent">
                     <div className="flex items-center gap-2 mb-2">
-                      <span className="text-yellow-400">☆</span>
-                      <h3 className="text-[13px] font-bold text-[#F5F6F8]">Key Takeaway</h3>
+                      <Star className="size-3.5 text-fg-3" strokeWidth={1.75} />
+                      <h3 className="text-sm font-semibold text-fg">Key takeaway</h3>
                     </div>
-                    <p className="text-[13px] leading-relaxed" style={{ color: '#c4b5fd' }}>
+                    <p className="text-[13px] leading-relaxed text-fg-2">
                       {typeof parsedMeta.summary === 'string' ? parsedMeta.summary : parsedMeta.summary?.summary}
                     </p>
                   </div>
@@ -642,7 +625,7 @@ export default function SourceDetailPage({
             {/* ── NOTES TAB ── */}
             {activeTab === 'Notes' && (
               <div className="max-w-4xl">
-                <div className="bg-[#151922] rounded-[20px] border border-[#252B36] p-8 min-h-[500px]">
+                <div className="bg-surface rounded-lg border border-line px-8 py-6 min-h-[500px]">
                   <BlockNoteEditor
                     initialContent={noteContent}
                     sourceId={source.$id}
@@ -682,10 +665,10 @@ export default function SourceDetailPage({
             {activeTab === 'Practice' && <PracticeView sourceId={source.$id} />}
 
             {!TABS.includes(activeTab) && (
-              <div className="bg-[#151922] rounded-[20px] p-12 text-center border border-[#252B36] max-w-md mx-auto mt-4 space-y-3">
-                <div className="text-3xl">✦</div>
-                <h3 className="text-base font-bold text-[#F5F6F8]">{activeTab}</h3>
-                <p className="text-xs text-[#A2A8B5] leading-relaxed">
+              <div className="empty-state max-w-md mx-auto mt-4">
+                <div className="empty-state-icon"><Sparkles className="size-4" strokeWidth={1.75} /></div>
+                <h3 className="text-sm font-semibold text-fg">{activeTab}</h3>
+                <p className="text-xs text-fg-2 leading-relaxed">
                   Generates as you interact with the source and AI Teacher.
                 </p>
               </div>
@@ -693,22 +676,22 @@ export default function SourceDetailPage({
           </div>
 
           {/* Learning Journey bar */}
-          <div className="shrink-0 border-t border-[#252B36] px-7 py-3 flex items-center gap-4 bg-[#151922] overflow-x-auto" style={{ scrollbarWidth: 'none' }}>
-            <span className="text-[10px] font-extrabold text-[#A2A8B5] uppercase tracking-widest shrink-0">Journey</span>
-            <div className="flex items-center gap-2 shrink-0 bg-[#0F1115] border border-[#252B36] rounded-[10px] px-3 py-1.5">
-              <div className="w-4 h-4 rounded-full flex items-center justify-center text-[10px] bg-[#42C67A]/10 text-[#42C67A]">✓</div>
-              <span className="text-[12px] text-white font-bold">{meta.label} Ingested</span>
+          <div className="shrink-0 h-10 border-t border-line px-6 flex items-center gap-3 bg-canvas overflow-x-auto" style={{ scrollbarWidth: 'none' }}>
+            <span className="text-xs font-medium text-fg-3 shrink-0">Journey</span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <CircleCheck className="size-3.5 text-success" strokeWidth={1.75} />
+              <span className="text-xs text-fg-2">{meta.label} ingested</span>
             </div>
-            <div className="w-4 border-t border-dashed border-[#252B36] shrink-0" />
-            <div className="flex items-center gap-2 shrink-0 bg-[#7C5CFF]/10 border border-[#7C5CFF]/20 rounded-[10px] px-3 py-1.5">
-              <div className="w-2 h-2 rounded-full bg-[#7C5CFF] animate-pulse" />
-              <span className="text-[12px] text-white font-bold">Now Learning</span>
+            <ChevronRight className="size-3 text-fg-3 shrink-0" strokeWidth={1.75} />
+            <div className="flex items-center gap-1.5 shrink-0">
+              <div className="w-1.5 h-1.5 rounded-full bg-accent" />
+              <span className="text-xs text-fg font-medium">Now learning</span>
             </div>
             {roadmapNodes.length > 0 && (
               <>
-                <div className="w-4 border-t border-dashed border-[#252B36] shrink-0" />
-                <div className="flex items-center gap-2 shrink-0 border border-[#252B36] rounded-[10px] px-3 py-1.5 text-[#A2A8B5]">
-                  <span className="text-[12px] font-semibold">{roadmapNodes.length} Concepts</span>
+                <ChevronRight className="size-3 text-fg-3 shrink-0" strokeWidth={1.75} />
+                <div className="flex items-center gap-1.5 shrink-0 text-fg-3">
+                  <span className="text-xs tabular-nums">{roadmapNodes.length} concepts</span>
                 </div>
               </>
             )}
@@ -718,8 +701,8 @@ export default function SourceDetailPage({
         {/* ── Column 3: AI Panel ── */}
         {aiOpen && (
           <>
-            <PanelResizeHandle className="w-1 bg-[#252B36] hover:bg-[#7C5CFF] transition-colors cursor-col-resize" />
-            <Panel panelRef={aiPanelRef} collapsible defaultSize={25} minSize={15} className="flex flex-col bg-[#0F1115]">
+            <PanelResizeHandle className="w-px bg-line hover:bg-accent transition-colors cursor-col-resize" />
+            <Panel panelRef={aiPanelRef} collapsible defaultSize={25} minSize={15} className="flex flex-col bg-canvas">
               <AssistantPanel
                 sourceId={source.$id}
                 mode={aiMode}
@@ -767,19 +750,17 @@ function BreakItDown({
   const hasCode = sourceMeta?.code || sourceType === 'github';
 
   return (
-    <div className="bg-[#151922] rounded-[20px] border border-[#252B36] overflow-hidden">
+    <div className="bg-surface rounded-lg border border-line overflow-hidden">
       <div className="flex items-center justify-between px-5 pt-4 pb-3">
-        <h3 className="text-[13px] font-bold text-[#F5F6F8]">Break it down</h3>
-        <div className="flex items-center gap-0.5 p-0.5 rounded-[10px] bg-[#0F1115]">
+        <h3 className="text-sm font-semibold text-fg">Break it down</h3>
+        <div className="tabs" role="tablist">
           {views.map(v => (
             <button
               key={v}
+              role="tab"
+              aria-selected={view === v.toLowerCase()}
               onClick={() => setView(v.toLowerCase() as typeof view)}
-              className="px-3 py-1 rounded-[8px] text-[12px] font-semibold transition-all"
-              style={{
-                background: view === v.toLowerCase() ? '#252B36' : 'transparent',
-                color: view === v.toLowerCase() ? '#F5F6F8' : '#A2A8B5',
-              }}
+              className="tab !h-6 !px-2.5 !text-xs"
             >
               {v}
             </button>
@@ -793,19 +774,18 @@ function BreakItDown({
             {/* Visual breakdown */}
             <div className="grid grid-cols-3 gap-3">
               {[
-                { label: 'Input', desc: 'Source material', color: '#3b82f6', icon: '→' },
-                { label: 'Process', desc: 'AI analysis & synthesis', color: '#7C5CFF', icon: '⚙' },
-                { label: 'Output', desc: 'Your understanding', color: '#10b981', icon: '✓' },
+                { label: 'Input', desc: 'Source material', icon: <ArrowRightToLine className="size-4" strokeWidth={1.75} /> },
+                { label: 'Process', desc: 'AI analysis & synthesis', icon: <Cpu className="size-4" strokeWidth={1.75} /> },
+                { label: 'Output', desc: 'Your understanding', icon: <Check className="size-4" strokeWidth={1.75} /> },
               ].map((item, i) => (
-                <div key={i} className="p-3 rounded-[14px] border text-center"
-                  style={{ background: `${item.color}08`, borderColor: `${item.color}25` }}>
-                  <div className="text-2xl mb-1" style={{ color: item.color }}>{item.icon}</div>
-                  <p className="text-[12px] font-bold text-white">{item.label}</p>
-                  <p className="text-[11px] text-[#A2A8B5] mt-0.5">{item.desc}</p>
+                <div key={i} className="p-3 rounded-md border border-line bg-raised text-center flex flex-col items-center">
+                  <div className="mb-1.5 text-fg-2">{item.icon}</div>
+                  <p className="text-xs font-medium text-fg">{item.label}</p>
+                  <p className="text-[11px] text-fg-3 mt-0.5">{item.desc}</p>
                 </div>
               ))}
             </div>
-            <p className="text-[13px] text-[#A2A8B5] leading-relaxed px-1">
+            <p className="text-[13px] text-fg-2 leading-relaxed px-1">
               {sourceMeta?.description || `"${sourceTitle}" transforms how you think about this concept — from passive reading to active understanding.`}
             </p>
           </div>
@@ -814,14 +794,12 @@ function BreakItDown({
         {view === 'formula' && (
           <div className="space-y-3">
             {hasFormula ? (
-              <div className="p-4 rounded-[14px] font-mono text-[13px] text-[#F5F6F8]"
-                style={{ background: '#0F1115', border: '1px solid #252B36' }}>
+              <div className="p-4 rounded-md font-mono text-[13px] text-fg bg-canvas border border-line">
                 {sourceMeta.formula || sourceMeta.equations}
               </div>
             ) : (
-              <div className="p-4 rounded-[14px] text-center"
-                style={{ background: '#0F1115', border: '1px solid #252B36' }}>
-                <p className="text-[12px] text-[#A2A8B5]">
+              <div className="p-4 rounded-md text-center border border-dashed border-line-strong">
+                <p className="text-xs text-fg-3">
                   Ask the AI Teacher to explain the key formulas from this source.
                 </p>
               </div>
@@ -829,8 +807,8 @@ function BreakItDown({
             <div className="space-y-2">
               {(sourceMeta?.keyPoints || []).slice(0, 3).map((point: string, i: number) => (
                 <div key={i} className="flex items-start gap-2">
-                  <span className="text-[#7C5CFF] font-bold shrink-0 mt-0.5">•</span>
-                  <p className="text-[13px] text-[#A2A8B5] leading-relaxed">{point}</p>
+                  <span className="w-1 h-1 rounded-full bg-fg-3 shrink-0 mt-2" />
+                  <p className="text-[13px] text-fg-2 leading-relaxed">{point}</p>
                 </div>
               ))}
             </div>
@@ -840,14 +818,12 @@ function BreakItDown({
         {view === 'code' && (
           <div>
             {hasCode ? (
-              <pre className="p-4 rounded-[14px] text-[12px] text-[#A2A8B5] overflow-x-auto"
-                style={{ background: '#0F1115', border: '1px solid #252B36', fontFamily: 'monospace' }}>
+              <pre className="p-4 rounded-md text-[12px] text-fg-2 overflow-x-auto font-mono bg-canvas border border-line">
                 {sourceMeta.code || '// Code examples from this source'}
               </pre>
             ) : (
-              <div className="p-4 rounded-[14px] text-center"
-                style={{ background: '#0F1115', border: '1px solid #252B36' }}>
-                <p className="text-[12px] text-[#A2A8B5]">
+              <div className="p-4 rounded-md text-center border border-dashed border-line-strong">
+                <p className="text-xs text-fg-3">
                   Ask the AI Teacher for code examples related to this concept.
                 </p>
               </div>
@@ -858,10 +834,9 @@ function BreakItDown({
 
       {/* Think about it */}
       {sourceMeta?.insight && (
-        <div className="mx-5 mb-5 p-4 rounded-[14px]"
-          style={{ background: 'rgba(59,130,246,0.06)', border: '1px solid rgba(59,130,246,0.15)' }}>
-          <p className="text-[11px] font-bold uppercase tracking-widest text-[#60a5fa] mb-1.5">Think about it</p>
-          <p className="text-[13px] text-[#A2A8B5] leading-relaxed">{sourceMeta.insight}</p>
+        <div className="px-5 py-4 border-t border-line">
+          <p className="text-xs font-medium text-fg-3 mb-1.5">Think about it</p>
+          <p className="text-[13px] text-fg-2 leading-relaxed">{sourceMeta.insight}</p>
         </div>
       )}
     </div>

@@ -4,6 +4,7 @@ import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { readChatStream, type StreamCitation } from '@/lib/assistant/stream-protocol';
 import { stripCitations } from '@/lib/citations';
 import { CitedMarkdown } from '@/components/assistant/MessageBubble';
+import { Blocks, Compass, Flag, List, Map as MapIcon, Maximize2, Microscope, Minus, Network, Plus, Rocket, RotateCcw, Search, Send, Sparkles, Target, Trophy, X } from 'lucide-react';
 
 /* ─────────────────────────────────────── Types ── */
 
@@ -184,8 +185,8 @@ function MiniMap({
   const scale = Math.min(scaleX, scaleY);
 
   return (
-    <div className="absolute bottom-10 right-3 rounded-xl overflow-hidden shadow-xl z-20 pointer-events-none"
-      style={{ width: mmW, height: mmH, background: '#0d0d14', border: '1px solid #252B36' }}>
+    <div className="absolute bottom-10 right-3 rounded-md overflow-hidden z-20 pointer-events-none bg-surface border border-line"
+      style={{ width: mmW, height: mmH }}>
       <svg width={mmW} height={mmH}>
         {positioned.map(n => {
           const c = nodeColors(n, mapType);
@@ -208,14 +209,14 @@ function MiniMap({
           width={(800 / zoom) * scale}
           height={(500 / zoom) * scale}
           fill="none"
-          stroke="#7C5CFF"
+          stroke="var(--color-accent)"
           strokeWidth="1.5"
           rx={2}
           opacity={0.8}
         />
       </svg>
-      <div className="absolute bottom-0 left-0 right-0 text-center text-[8px] text-[#555] font-semibold py-0.5">
-        MINI-MAP
+      <div className="absolute bottom-0 left-0 right-0 text-center text-[9px] text-fg-3 font-medium py-0.5">
+        Mini-map
       </div>
     </div>
   );
@@ -342,12 +343,9 @@ function GraphCanvas({
     <div ref={containerRef} className="relative w-full h-full overflow-hidden">
       {/* Zoom controls */}
       <div className="absolute top-3 right-3 z-20 flex flex-col gap-1">
-        <button onClick={zoomIn} className="w-8 h-8 rounded-xl flex items-center justify-center text-lg font-bold text-[#A2A8B5] hover:text-white transition-all hover:bg-[#252B36]"
-          style={{ background: '#151922', border: '1px solid #252B36' }}>+</button>
-        <button onClick={zoomOut} className="w-8 h-8 rounded-xl flex items-center justify-center text-lg font-bold text-[#A2A8B5] hover:text-white transition-all hover:bg-[#252B36]"
-          style={{ background: '#151922', border: '1px solid #252B36' }}>−</button>
-        <button onClick={resetView} className="w-8 h-8 rounded-xl flex items-center justify-center text-[11px] font-bold text-[#A2A8B5] hover:text-white transition-all hover:bg-[#252B36]"
-          style={{ background: '#151922', border: '1px solid #252B36' }}>⤢</button>
+        <button onClick={zoomIn} className="btn btn-secondary btn-icon" aria-label="Zoom in"><Plus className="size-4" strokeWidth={1.75} /></button>
+        <button onClick={zoomOut} className="btn btn-secondary btn-icon" aria-label="Zoom out"><Minus className="size-4" strokeWidth={1.75} /></button>
+        <button onClick={resetView} className="btn btn-secondary btn-icon" aria-label="Reset view"><Maximize2 className="size-4" strokeWidth={1.75} /></button>
       </div>
 
       {/* Mini-map */}
@@ -366,7 +364,7 @@ function GraphCanvas({
         <defs>
           {/* Dot grid pattern */}
           <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse">
-            <circle cx="1" cy="1" r="0.8" fill="#252B36" />
+            <circle cx="1" cy="1" r="0.8" fill="rgb(255 255 255 / 0.08)" />
           </pattern>
           {/* Animated edge gradient */}
           <linearGradient id="edgeGrad" x1="0" y1="0" x2="0" y2="1">
@@ -474,7 +472,7 @@ function GraphCanvas({
                     width={NODE_W + 10} height={NODE_H + 10}
                     rx={17}
                     fill={c.glow}
-                    style={{ filter: 'url(#glow)' }}
+                    opacity={0.6}
                   />
                 )}
 
@@ -497,7 +495,7 @@ function GraphCanvas({
                 {status !== 'available' && (
                   <circle cx={NODE_W - 11} cy={11} r={4.5}
                     fill={status === 'known' ? '#10b981' : '#7C5CFF'}
-                    stroke="#0F1115" strokeWidth="1.5" />
+                    stroke="var(--color-canvas)" strokeWidth="1.5" />
                 )}
 
                 {/* Diff / category dot */}
@@ -540,20 +538,18 @@ function GraphCanvas({
       </svg>
 
       {/* Progress bar */}
-      <div className="absolute bottom-0 left-0 right-[136px] px-4 py-2 flex items-center gap-4 border-t border-[#252B36] bg-[#0F1115]/90"
-        style={{ backdropFilter: 'blur(6px)' }}>
-        <span className="text-[10px] font-bold uppercase tracking-widest text-[#A2A8B5] shrink-0">
+      <div className="absolute bottom-0 left-0 right-[136px] px-4 py-2 flex items-center gap-4 border-t border-line bg-surface">
+        <span className="text-xs font-medium text-fg-3 shrink-0">
           {mapType === 'source' ? 'Explored' : 'Completed'}
         </span>
-        <div className="flex-1 h-1.5 rounded-full bg-[#252B36] overflow-hidden">
-          <div className="h-full rounded-full transition-all duration-500"
+        <div className="progress-track flex-1">
+          <div className={`progress-fill ${mapType === 'source' ? '' : 'green'}`}
             style={{
               width: `${nodes.length ? (explored / nodes.length) * 100 : 0}%`,
-              background: mapType === 'source' ? 'linear-gradient(90deg,#7C5CFF,#3b82f6)' : 'linear-gradient(90deg,#22c55e,#06b6d4)',
             }} />
         </div>
-        <span className="text-[11px] font-bold text-[#F5F6F8] shrink-0">{explored}/{nodes.length}</span>
-        <span className="text-[10px] text-[#555] shrink-0">
+        <span className="text-xs font-medium text-fg tabular-nums shrink-0">{explored}/{nodes.length}</span>
+        <span className="text-xs text-fg-3 shrink-0">
           {mapType === 'source' ? 'Click node → explore → mark known' : 'Click to mark prerequisites known'}
         </span>
       </div>
@@ -566,44 +562,43 @@ function GraphCanvas({
 function NodeDetailCard({ node, mapType, onClose }: { node: MapNode; mapType: MapType; onClose: () => void }) {
   const c = nodeColors(node, mapType);
   return (
-    <div className="rounded-2xl p-4 space-y-2.5 relative" style={{ background: c.bg, border: `1px solid ${c.border}60` }}>
-      <button onClick={onClose} className="absolute top-3 right-3 w-5 h-5 flex items-center justify-center rounded-full text-[10px] text-[#555] hover:text-white transition-colors"
-        style={{ background: '#2a2a38' }}>✕</button>
+    <div className="rounded-md p-4 space-y-2.5 relative bg-surface border border-line">
+      <button onClick={onClose} className="btn btn-ghost btn-icon btn-sm absolute top-2 right-2" aria-label="Close"><X className="size-3.5" strokeWidth={1.75} /></button>
 
       <div className="flex items-center gap-2">
-        <span className="w-3 h-3 rounded-full shrink-0" style={{ background: c.dot }} />
-        <p className="text-[13px] font-extrabold" style={{ color: c.text }}>{node.label}</p>
+        <span className="size-2 rounded-full shrink-0" style={{ background: c.dot }} />
+        <p className="text-[13px] font-semibold text-fg pr-6">{node.label}</p>
       </div>
 
       {node.description && (
-        <p className="text-[12px] text-[#A2A8B5] leading-relaxed">{node.description}</p>
+        <p className="text-[12px] text-fg-2 leading-relaxed">{node.description}</p>
       )}
 
       {mapType === 'prerequisites' && node.timeEstimate && (
         <div className="flex items-center gap-2">
-          <span className="text-[10px] font-bold uppercase tracking-wide text-[#555]">Time</span>
-          <span className="text-[12px] font-bold" style={{ color: c.dot }}>{node.timeEstimate}</span>
+          <span className="text-xs text-fg-3">Time</span>
+          <span className="text-xs font-medium text-fg-2">{node.timeEstimate}</span>
         </div>
       )}
 
       {node.videoInsight && (
-        <div className="pt-2" style={{ borderTop: `1px solid ${c.border}30` }}>
-          <p className="text-[10px] font-bold uppercase tracking-wide mb-1" style={{ color: c.dot }}>From the source</p>
-          <p className="text-[12px] text-[#A2A8B5] leading-relaxed">{node.videoInsight}</p>
+        <div className="pt-2 border-t border-line">
+          <p className="text-xs font-medium text-fg-3 mb-1">From the source</p>
+          <p className="text-[12px] text-fg-2 leading-relaxed">{node.videoInsight}</p>
         </div>
       )}
 
       {mapType === 'prerequisites' && node.resources && (
-        <div className="pt-2" style={{ borderTop: `1px solid ${c.border}30` }}>
-          <p className="text-[10px] font-bold uppercase tracking-wide mb-1" style={{ color: c.dot }}>How to learn</p>
-          <p className="text-[12px] text-[#A2A8B5] leading-relaxed">{node.resources}</p>
+        <div className="pt-2 border-t border-line">
+          <p className="text-xs font-medium text-fg-3 mb-1">How to learn</p>
+          <p className="text-[12px] text-fg-2 leading-relaxed">{node.resources}</p>
         </div>
       )}
 
       {node.practicalExample && (
-        <div className="pt-2" style={{ borderTop: `1px solid ${c.border}30` }}>
-          <p className="text-[10px] font-bold uppercase tracking-wide mb-1" style={{ color: c.dot }}>Example</p>
-          <p className="text-[12px] text-[#A2A8B5] leading-relaxed italic">{node.practicalExample}</p>
+        <div className="pt-2 border-t border-line">
+          <p className="text-xs font-medium text-fg-3 mb-1">Example</p>
+          <p className="text-[12px] text-fg-2 leading-relaxed italic">{node.practicalExample}</p>
         </div>
       )}
     </div>
@@ -719,26 +714,22 @@ function AIAdvisorSidebar({
     : ['Which gap hurts most?', 'How long will this take me?', 'What can I skip?'];
 
   return (
-    <div className="h-full flex flex-col border-l border-[#252B36]" style={{ background: '#16161f', width: 270 }}>
+    <div className="h-full flex flex-col border-l border-line bg-surface" style={{ width: 270 }}>
       {/* Header */}
       <div className="px-4 pt-3 pb-2 shrink-0 flex items-center gap-2">
-        <div className="w-6 h-6 rounded-lg flex items-center justify-center text-[11px]"
-          style={{ background: 'linear-gradient(135deg,#3b82f6,#6366f1)' }}>✦</div>
-        <span className="text-[12px] font-extrabold text-white">AI Guide</span>
-        <button className="ml-auto text-[#555] hover:text-white transition-colors"
+        <Sparkles className="size-4 text-fg-2" strokeWidth={1.75} />
+        <span className="text-sm font-semibold text-fg">AI guide</span>
+        <button className="btn btn-ghost btn-icon btn-sm ml-auto" aria-label="Reset conversation"
           onClick={() => { abortRef.current?.abort(); setMessages([]); sessionRef.current = null; }}>
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-            <polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3.5"/>
-          </svg>
+          <RotateCcw className="size-3.5" strokeWidth={1.75} />
         </button>
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-3 px-4 shrink-0" style={{ borderBottom: '1px solid #252B36' }}>
+      <div className="flex gap-4 px-4 shrink-0 border-b border-line">
         {(['guide','chat'] as const).map(t => (
           <button key={t} onClick={() => setTab(t)}
-            className="text-[11px] font-semibold pb-2 capitalize transition-colors"
-            style={{ color: tab === t ? '#F5F6F8' : '#555', borderBottom: tab === t ? '2px solid #3b82f6' : '2px solid transparent' }}>
+            className={`text-xs font-medium pb-2 -mb-px border-b transition-colors ${tab === t ? 'text-fg border-fg' : 'text-fg-3 border-transparent hover:text-fg-2'}`}>
             {t === 'guide' ? 'Recommendations' : 'Ask AI'}
           </button>
         ))}
@@ -751,20 +742,20 @@ function AIAdvisorSidebar({
           <>
             {/* Latest AI message */}
             {messages.filter(m => m.role === 'ai').slice(-1).map((m, i) => (
-              <div key={i} className="rounded-xl p-3" style={{ background: '#1e2a1e', border: '1px solid #2a3a2a' }}>
-                <p className="text-[9px] font-bold uppercase tracking-[0.15em] text-[#6ee7b7] mb-1.5">
+              <div key={i} className="rounded-md p-3 bg-raised border border-line">
+                <p className="text-xs font-medium text-fg-3 mb-1.5">
                   {selectedNode ? `About: ${selectedNode.label}` : 'AI Recommendation'}
                 </p>
                 {(() => {
                   const plain = stripCitations(m.text, m.citations);
                   return (
-                    <p className="text-[11.5px] text-[#6ee7b7] leading-relaxed">
+                    <p className="text-xs text-fg-2 leading-relaxed">
                       {plain.substring(0, 240)}{plain.length > 240 ? '…' : ''}
                     </p>
                   );
                 })()}
                 {m.text.length > 240 && (
-                  <button onClick={() => setTab('chat')} className="mt-1.5 text-[10.5px] font-semibold text-[#6ee7b7] hover:underline">
+                  <button onClick={() => setTab('chat')} className="mt-1.5 text-xs font-medium text-accent-fg hover:underline">
                     Read full answer →
                   </button>
                 )}
@@ -774,20 +765,19 @@ function AIAdvisorSidebar({
             {!loading && messages.filter(m => m.role === 'ai').length === 0 && nodes.length > 0 && (
               <button
                 onClick={requestRecommendations}
-                className="w-full rounded-xl p-3 text-left transition-all hover:opacity-90"
-                style={{ background: '#1e2a1e', border: '1px solid #2a3a2a' }}
+                className="w-full rounded-md p-3 text-left transition-colors bg-raised border border-line hover:bg-hover hover:border-line-strong"
               >
-                <p className="text-[9px] font-bold uppercase tracking-[0.15em] text-[#6ee7b7] mb-1">AI Recommendation</p>
-                <p className="text-[11.5px] text-[#6ee7b7] leading-relaxed">
+                <p className="text-xs font-medium text-fg-3 mb-1">AI recommendation</p>
+                <p className="text-xs text-fg leading-relaxed">
                   {mapType === 'source' ? 'Get a suggested order for these concepts →' : 'Find which prerequisites I am missing →'}
                 </p>
               </button>
             )}
 
             {loading && messages.filter(m => m.role === 'ai').length === 0 && (
-              <div className="rounded-xl p-3" style={{ background: '#1e2a1e', border: '1px solid #2a3a2a' }}>
-                <div className="flex gap-1.5 items-center">
-                  {[0,1,2].map(i => <span key={i} className="h-1.5 w-1.5 rounded-full animate-bounce" style={{ background: '#3b82f6', animationDelay: `${i * 120}ms` }} />)}
+              <div className="rounded-md p-3 bg-raised border border-line">
+                <div className="flex gap-2 items-center text-xs text-fg-3">
+                  <span className="spinner" /> Thinking…
                 </div>
               </div>
             )}
@@ -799,7 +789,7 @@ function AIAdvisorSidebar({
 
             {/* Top nodes */}
             <div>
-              <p className="text-[9px] font-bold uppercase tracking-[0.15em] text-[#555] mb-1.5">
+              <p className="text-xs font-medium text-fg-3 mb-1.5">
                 {mapType === 'source' ? 'Learn in this order' : 'Know before starting'}
               </p>
               <div className="space-y-1.5">
@@ -807,15 +797,14 @@ function AIAdvisorSidebar({
                   const c = nodeColors(n, mapType);
                   return (
                     <div key={n.id}
-                      className="flex items-center gap-2 p-2 rounded-xl cursor-pointer hover:opacity-90 transition-all"
-                      style={{ background: '#1e1e28', border: '1px solid #2a2a38' }}
+                      className="flex items-center gap-2 p-2 rounded-sm cursor-pointer transition-colors bg-raised border border-line hover:bg-hover"
                       onClick={() => onSelectNode(n)}>
-                      <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 text-white"
-                        style={{ background: c.dot }}>{i + 1}</span>
+                      <span className="size-5 rounded-full flex items-center justify-center text-[11px] font-medium tabular-nums shrink-0 text-fg-2 bg-hover border border-line">{i + 1}</span>
+                      <span className="size-1.5 rounded-full shrink-0" style={{ background: c.dot }} />
                       <div className="flex-1 min-w-0">
-                        <p className="text-[11px] font-bold text-white truncate">{n.label}</p>
+                        <p className="text-xs font-medium text-fg truncate">{n.label}</p>
                         {mapType === 'prerequisites' && n.timeEstimate && (
-                          <p className="text-[10px] text-[#555]">{n.timeEstimate}</p>
+                          <p className="text-[11px] text-fg-3">{n.timeEstimate}</p>
                         )}
                       </div>
                     </div>
@@ -829,10 +818,9 @@ function AIAdvisorSidebar({
               {quickPrompts.map(p => (
                 <button key={p} onClick={() => { setTab('chat'); sendToAI(p); }}
                   disabled={loading}
-                  className="w-full text-left flex items-center gap-2 px-2.5 py-2 rounded-xl transition-all hover:bg-[#1e1e28] disabled:opacity-40"
-                  style={{ border: '1px solid #252B36', color: '#A2A8B5' }}>
-                  <span className="text-[11px]">→</span>
-                  <span className="text-[11px] font-medium">{p}</span>
+                  className="w-full text-left flex items-center gap-2 px-2.5 py-2 rounded-sm transition-colors border border-line text-fg-2 hover:bg-hover hover:text-fg disabled:opacity-40">
+                  <span className="text-xs text-fg-3">→</span>
+                  <span className="text-xs">{p}</span>
                 </button>
               ))}
             </div>
@@ -843,21 +831,16 @@ function AIAdvisorSidebar({
           <>
             {messages.length === 0 && !loading && (
               <div className="text-center py-6">
-                <div className="w-10 h-10 rounded-xl mx-auto mb-2 flex items-center justify-center text-xl"
-                  style={{ background: 'rgba(59,130,246,0.1)' }}>🗺️</div>
-                <p className="text-[11px] text-[#555] leading-relaxed px-2">Ask about your learning path</p>
+                <div className="empty-state-icon mx-auto mb-2"><MapIcon className="size-4" strokeWidth={1.75} /></div>
+                <p className="text-xs text-fg-3 leading-relaxed px-2">Ask about your learning path</p>
               </div>
             )}
             {messages.map((m, i) => (
               <div key={i} className={`flex gap-1.5 ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
                 {m.role === 'ai' && (
-                  <div className="w-5 h-5 rounded-lg flex items-center justify-center text-[9px] font-bold text-white shrink-0 mt-0.5"
-                    style={{ background: 'linear-gradient(135deg,#3b82f6,#6366f1)' }}>✦</div>
+                  <div className="size-5 rounded-sm flex items-center justify-center shrink-0 mt-0.5 bg-raised border border-line text-fg-2"><Sparkles className="size-3" strokeWidth={1.75} /></div>
                 )}
-                <div className="max-w-[88%] px-2.5 py-2 text-[11.5px] leading-relaxed"
-                  style={m.role === 'user'
-                    ? { background: '#1e1e28', color: '#F5F6F8', borderRadius: '14px 14px 4px 14px', border: '1px solid #252B36' }
-                    : { background: 'rgba(59,130,246,0.07)', color: '#F5F6F8', borderRadius: '14px 14px 14px 4px', border: '1px solid rgba(59,130,246,0.15)' }}>
+                <div className={`max-w-[88%] px-2.5 py-2 text-xs leading-relaxed text-fg rounded-md border ${m.role === 'user' ? 'bg-hover border-line-strong' : 'bg-raised border-line'}`}>
                   {m.role === 'ai'
                     ? <div className="[&_.prose]:text-[11.5px]"><CitedMarkdown text={m.text} citations={m.citations} /></div>
                     : <p className="whitespace-pre-wrap break-words">{m.text}</p>}
@@ -865,8 +848,8 @@ function AIAdvisorSidebar({
               </div>
             ))}
             {loading && (
-              <div className="flex gap-1.5 items-center ml-6">
-                {[0,1,2].map(i => <span key={i} className="h-1.5 w-1.5 rounded-full animate-bounce" style={{ background: '#3b82f6', animationDelay: `${i * 120}ms` }} />)}
+              <div className="flex gap-2 items-center ml-6 text-xs text-fg-3">
+                <span className="spinner" /> Thinking…
               </div>
             )}
             <div ref={bottomRef} />
@@ -876,19 +859,17 @@ function AIAdvisorSidebar({
 
       {/* Input */}
       <div className="px-3 pb-3 shrink-0">
-        <div className="flex items-center gap-2 rounded-[12px] px-3 py-2" style={{ background: '#151922', border: '1px solid #252B36' }}>
+        <div className="flex items-center gap-2 rounded-sm px-3 py-1.5 bg-raised border border-line-strong focus-within:border-accent transition-colors">
           <input type="text" value={input} onChange={e => setInput(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter' && input.trim()) { setTab('chat'); sendToAI(input.trim()); setInput(''); } }}
             placeholder="Ask about your path…"
             disabled={loading}
-            className="flex-1 bg-transparent text-[12px] text-[#F5F6F8] placeholder-[#555] outline-none" />
+            className="flex-1 bg-transparent text-xs text-fg placeholder:text-fg-3 outline-none" />
           <button onClick={() => { if (input.trim()) { setTab('chat'); sendToAI(input.trim()); setInput(''); } }}
             disabled={!input.trim() || loading}
-            className="w-6 h-6 rounded-[8px] flex items-center justify-center transition-all shrink-0"
-            style={{ background: input.trim() ? '#3b82f6' : '#252B36', color: input.trim() ? '#fff' : '#555' }}>
-            <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-              <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
-            </svg>
+            className={`size-6 rounded-sm flex items-center justify-center transition-colors shrink-0 ${input.trim() ? 'bg-accent text-white hover:bg-accent-hover' : 'bg-hover text-fg-3'}`}
+            aria-label="Send">
+            <Send className="size-3" strokeWidth={1.75} />
           </button>
         </div>
       </div>
@@ -967,34 +948,26 @@ export function LearningMapView({
   };
 
   return (
-    <div className="h-full flex flex-col" style={{ background: '#0F1115' }}>
+    <div className="h-full flex flex-col bg-canvas">
 
       {/* ── Top bar ── */}
-      <div className="shrink-0 flex items-center gap-3 px-4 py-2.5 border-b border-[#252B36] bg-[#151922]">
+      <div className="shrink-0 flex items-center gap-3 px-4 py-2.5 border-b border-line bg-surface">
 
         {/* Map toggle */}
-        <div className="flex items-center gap-0.5 p-0.5 rounded-[12px] bg-[#0F1115] border border-[#252B36]">
+        <div className="tabs">
           <button
             onClick={() => handleMapTypeChange('source')}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] text-[12px] font-bold transition-all"
-            style={{
-              background: mapType === 'source' ? '#252B36' : 'transparent',
-              color: mapType === 'source' ? '#F5F6F8' : '#555',
-            }}>
-            <span className="w-2 h-2 rounded-full bg-[#7C5CFF]" />
-            Source Map
+            className={`tab flex items-center gap-1.5 ${mapType === 'source' ? 'active' : ''}`}>
+            <span className="size-1.5 rounded-full bg-accent" />
+            Source map
           </button>
           <button
             onClick={() => handleMapTypeChange('prerequisites')}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] text-[12px] font-bold transition-all"
-            style={{
-              background: mapType === 'prerequisites' ? '#252B36' : 'transparent',
-              color: mapType === 'prerequisites' ? '#F5F6F8' : '#555',
-            }}>
-            <span className="w-2 h-2 rounded-full bg-[#22c55e]" />
+            className={`tab flex items-center gap-1.5 ${mapType === 'prerequisites' ? 'active' : ''}`}>
+            <span className="size-1.5 rounded-full bg-success" />
             Prerequisites
             {!prereqFetched && mapType !== 'prerequisites' && (
-              <span className="text-[9px] px-1 py-0.5 rounded-md font-semibold bg-[#22c55e]/10 text-[#22c55e]">NEW</span>
+              <span className="chip chip-success h-4 px-1.5 text-[10px]">New</span>
             )}
           </button>
         </div>
@@ -1003,24 +976,20 @@ export function LearningMapView({
         <div className="flex items-center gap-0.5">
           {(['map', 'list', 'milestones'] as const).map(t => (
             <button key={t} onClick={() => setTab(t)}
-              className="px-2.5 py-1 rounded-[8px] text-[11px] font-semibold transition-all capitalize"
-              style={{ background: tab === t ? '#252B36' : 'transparent', color: tab === t ? '#F5F6F8' : '#555' }}>
-              {t === 'map' ? '⬡ Graph' : t === 'list' ? '☰ List' : '★ Goals'}
+              className={`btn btn-ghost btn-sm ${tab === t ? 'bg-hover text-fg' : ''}`}>
+              {t === 'map' ? <><Network className="size-3.5" strokeWidth={1.75} /> Graph</> : t === 'list' ? <><List className="size-3.5" strokeWidth={1.75} /> List</> : <><Flag className="size-3.5" strokeWidth={1.75} /> Goals</>}
             </button>
           ))}
         </div>
 
         {/* Search */}
-        <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-[10px] flex-1 max-w-[200px]"
-          style={{ background: '#0F1115', border: '1px solid #252B36' }}>
-          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#555" strokeWidth="2">
-            <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
-          </svg>
+        <div className="flex items-center gap-1.5 px-2.5 h-7 rounded-sm flex-1 max-w-[200px] bg-raised border border-line-strong focus-within:border-accent transition-colors">
+          <Search className="size-3.5 text-fg-3 shrink-0" strokeWidth={1.75} />
           <input type="text" value={search} onChange={e => setSearch(e.target.value)}
             placeholder="Search nodes…"
-            className="flex-1 bg-transparent text-[11px] text-[#A2A8B5] placeholder-[#555] outline-none" />
+            className="flex-1 min-w-0 bg-transparent text-xs text-fg placeholder:text-fg-3 outline-none" />
           {search && (
-            <button onClick={() => setSearch('')} className="text-[#555] hover:text-white text-xs">✕</button>
+            <button onClick={() => setSearch('')} className="text-fg-3 hover:text-fg transition-colors" aria-label="Clear search"><X className="size-3.5" strokeWidth={1.75} /></button>
           )}
         </div>
 
@@ -1028,14 +997,14 @@ export function LearningMapView({
         <div className="flex items-center gap-2.5 ml-auto shrink-0">
           {mapType === 'source' ? (
             Object.entries(DIFF_COLORS).map(([k, v]) => (
-              <span key={k} className="flex items-center gap-1 text-[10px] text-[#555]">
+              <span key={k} className="flex items-center gap-1.5 text-[11px] text-fg-3">
                 <span className="w-1.5 h-1.5 rounded-full" style={{ background: v.dot }} />
                 {k.charAt(0).toUpperCase() + k.slice(1)}
               </span>
             ))
           ) : (
             Object.entries(PREREQ_COLORS).map(([k, v]) => (
-              <span key={k} className="flex items-center gap-1 text-[10px] text-[#555]">
+              <span key={k} className="flex items-center gap-1.5 text-[11px] text-fg-3">
                 <span className="w-1.5 h-1.5 rounded-full" style={{ background: v.dot }} />
                 {k.charAt(0).toUpperCase() + k.slice(1)}
               </span>
@@ -1053,10 +1022,10 @@ export function LearningMapView({
             <button
               onClick={onGenerateDetailed}
               disabled={isLoading}
-              className="flex items-center gap-2 px-4 py-2 rounded-xl text-[12px] font-bold text-white transition-all shadow-lg hover:shadow-xl disabled:opacity-50"
-              style={{ background: 'linear-gradient(135deg, #7C5CFF, #4F39F6)' }}
+              className="btn btn-secondary"
             >
-              <span>{isLoading ? 'Generating...' : '✨ Generate Detailed Roadmap'}</span>
+              <Sparkles className="size-4" strokeWidth={1.75} />
+              <span>{isLoading ? 'Generating...' : 'Generate detailed roadmap'}</span>
             </button>
           </div>
         )}
@@ -1065,10 +1034,10 @@ export function LearningMapView({
             <button
               onClick={() => fetchPrereqs(true)}
               disabled={isLoading}
-              className="flex items-center gap-2 px-4 py-2 rounded-xl text-[12px] font-bold text-white transition-all shadow-lg hover:shadow-xl disabled:opacity-50"
-              style={{ background: 'linear-gradient(135deg, #22c55e, #16a34a)' }}
+              className="btn btn-secondary"
             >
-              <span>{isLoading ? 'Generating...' : '✨ Generate Detailed Prerequisites'}</span>
+              <Sparkles className="size-4" strokeWidth={1.75} />
+              <span>{isLoading ? 'Generating...' : 'Generate detailed prerequisites'}</span>
             </button>
           </div>
         )}
@@ -1080,17 +1049,12 @@ export function LearningMapView({
           {tab === 'map' && (
             <>
               {isLoading && activeNodes.length === 0 && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center gap-4">
-                  <div className="flex gap-2">
-                    {[0,1,2].map(i => (
-                      <div key={i} className="w-3 h-3 rounded-full animate-bounce"
-                        style={{ background: mapType === 'source' ? '#7C5CFF' : '#22c55e', animationDelay: `${i * 150}ms` }} />
-                    ))}
-                  </div>
-                  <p className="text-[13px] text-[#A2A8B5] font-medium">
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3">
+                  <span className="spinner" />
+                  <p className="text-sm text-fg-2 font-medium">
                     {mapType === 'source' ? 'Building concept map…' : 'Generating prerequisite roadmap…'}
                   </p>
-                  <p className="text-[11px] text-[#555]">
+                  <p className="text-xs text-fg-3">
                     {mapType === 'prerequisites' ? 'AI is mapping what you need to know before this source' : 'Analysing source content'}
                   </p>
                 </div>
@@ -1098,20 +1062,19 @@ export function LearningMapView({
 
               {!isLoading && activeNodes.length === 0 && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-center px-8">
-                  <div className="text-4xl opacity-30">{mapType === 'source' ? '🗺️' : '🧭'}</div>
-                  <p className="text-[13px] font-bold text-[#F5F6F8]">
+                  <div className="empty-state-icon">{mapType === 'source' ? <MapIcon className="size-4" strokeWidth={1.75} /> : <Compass className="size-4" strokeWidth={1.75} />}</div>
+                  <p className="text-sm font-semibold text-fg">
                     {mapType === 'source' ? 'No concept map yet' : 'No prerequisites yet'}
                   </p>
-                  <p className="text-[12px] text-[#555] leading-relaxed max-w-xs">
+                  <p className="text-sm text-fg-2 leading-relaxed max-w-xs">
                     {mapType === 'source'
                       ? 'Concept maps are generated from YouTube video transcripts. Add a video source to see your learning map.'
                       : 'Click "Generate" to create a prerequisite roadmap showing what you need to know before this source.'}
                   </p>
                   {mapType === 'prerequisites' && (
                     <button onClick={() => fetchPrereqs()}
-                      className="px-5 py-2 rounded-xl text-[13px] font-bold transition-all hover:opacity-90"
-                      style={{ background: '#22c55e', color: '#000' }}>
-                      Generate Prerequisites Map
+                      className="btn btn-primary mt-1">
+                      Generate prerequisites map
                     </button>
                   )}
                 </div>
@@ -1133,30 +1096,27 @@ export function LearningMapView({
           {/* LIST VIEW */}
           {tab === 'list' && (
             <div className="h-full overflow-y-auto p-5 space-y-2" style={{ scrollbarWidth: 'none' }}>
-              <p className="text-[11px] text-[#555] mb-3">Click any concept to highlight it in the graph.</p>
+              <p className="text-xs text-fg-3 mb-3">Click any concept to highlight it in the graph.</p>
               {activeNodes.map((n, i) => {
                 const c = nodeColors(n, mapType);
                 return (
                   <div key={n.id}
-                    className="flex items-start gap-3 p-3 rounded-xl cursor-pointer hover:opacity-90 transition-all"
-                    style={{ background: c.bg, border: `1px solid ${c.border}40` }}
+                    className="flex items-start gap-3 p-3 rounded-md cursor-pointer transition-colors bg-surface border border-line hover:bg-hover hover:border-line-strong"
                     onClick={() => { setSelectedNode(n); setTab('map'); }}>
-                    <span className="w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 mt-0.5"
-                      style={{ background: c.dot, color: '#000' }}>{i + 1}</span>
+                    <span className="size-6 rounded-full flex items-center justify-center text-[11px] font-medium tabular-nums shrink-0 mt-0.5 bg-raised border border-line text-fg-2">{i + 1}</span>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 mb-1">
-                        <p className="text-[13px] font-bold" style={{ color: c.text }}>{n.label}</p>
+                        <p className="text-sm font-medium text-fg">{n.label}</p>
                         {n.timeEstimate && (
-                          <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full"
-                            style={{ color: c.dot, background: `${c.dot}1a` }}>{n.timeEstimate}</span>
+                          <span className="chip">{n.timeEstimate}</span>
                         )}
-                        <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full ml-auto"
-                          style={{ color: c.dot, background: `${c.dot}1a` }}>
+                        <span className="chip ml-auto gap-1.5 capitalize">
+                          <span className="size-1.5 rounded-full" style={{ background: c.dot }} />
                           {n.category ?? n.difficulty}
                         </span>
                       </div>
-                      {n.description && <p className="text-[12px] text-[#A2A8B5] leading-relaxed">{n.description}</p>}
-                      {n.resources && <p className="text-[11px] mt-1" style={{ color: c.dot }}>→ {n.resources}</p>}
+                      {n.description && <p className="text-xs text-fg-2 leading-relaxed">{n.description}</p>}
+                      {n.resources && <p className="text-xs text-fg-3 mt-1">→ {n.resources}</p>}
                     </div>
                   </div>
                 );
@@ -1168,13 +1128,12 @@ export function LearningMapView({
           {tab === 'milestones' && (
             <div className="h-full overflow-y-auto p-5 space-y-4" style={{ scrollbarWidth: 'none' }}>
               {/* Summary */}
-              <div className="rounded-2xl p-5 text-center"
-                style={{ background: mapType === 'source' ? 'rgba(124,92,255,0.06)' : 'rgba(34,197,94,0.06)', border: `1px solid ${mapType === 'source' ? 'rgba(124,92,255,0.2)' : 'rgba(34,197,94,0.2)'}` }}>
-                <div className="text-4xl mb-2">{mapType === 'source' ? '🏆' : '🧭'}</div>
-                <p className="text-[14px] font-bold text-white mb-1">
+              <div className="rounded-lg p-5 text-center bg-surface border border-line">
+                <div className="empty-state-icon mx-auto mb-3">{mapType === 'source' ? <Trophy className="size-4" strokeWidth={1.75} /> : <Compass className="size-4" strokeWidth={1.75} />}</div>
+                <p className="text-sm font-semibold text-fg mb-1">
                   {mapType === 'source' ? `${sourceTitle} Expert` : 'Learning Journey Complete'}
                 </p>
-                <p className="text-[12px] text-[#555] leading-relaxed mb-2">
+                <p className="text-xs text-fg-3 leading-relaxed">
                   {mapType === 'source'
                     ? `Explore all ${activeNodes.length} source concepts`
                     : `Master all ${activeNodes.length} prerequisite areas`}
@@ -1184,18 +1143,17 @@ export function LearningMapView({
               {/* Milestone checklist */}
               <div className="space-y-2">
                 {[
-                  { icon: '🚀', label: 'First concept explored', desc: 'Click your first node in the graph', done: false },
-                  { icon: '🧱', label: `Foundation mastered`, desc: `Know all ${activeNodes.filter(n => (n.difficulty || n.category) === 'beginner' || n.category === 'foundation').length} foundation concepts`, done: false },
-                  { icon: '🎯', label: 'Core unlocked', desc: 'Progress to intermediate concepts', done: false },
-                  { icon: '🔬', label: 'Deep diver', desc: 'Explore 5+ concepts', done: false },
-                  { icon: '🗺️', label: 'Map complete', desc: `All ${activeNodes.length} concepts explored`, done: false },
+                  { icon: Rocket, label: 'First concept explored', desc: 'Click your first node in the graph', done: false },
+                  { icon: Blocks, label: `Foundation mastered`, desc: `Know all ${activeNodes.filter(n => (n.difficulty || n.category) === 'beginner' || n.category === 'foundation').length} foundation concepts`, done: false },
+                  { icon: Target, label: 'Core unlocked', desc: 'Progress to intermediate concepts', done: false },
+                  { icon: Microscope, label: 'Deep diver', desc: 'Explore 5+ concepts', done: false },
+                  { icon: MapIcon, label: 'Map complete', desc: `All ${activeNodes.length} concepts explored`, done: false },
                 ].map(m => (
-                  <div key={m.label} className="flex items-center gap-3 p-3 rounded-xl"
-                    style={{ background: '#151922', border: '1px solid #252B36' }}>
-                    <span className="text-xl">{m.icon}</span>
+                  <div key={m.label} className="flex items-center gap-3 p-3 rounded-md bg-surface border border-line">
+                    <span className="size-8 rounded-sm flex items-center justify-center bg-raised border border-line text-fg-2 shrink-0"><m.icon className="size-4" strokeWidth={1.75} /></span>
                     <div className="flex-1">
-                      <p className="text-[12px] font-bold text-[#F5F6F8]">{m.label}</p>
-                      <p className="text-[11px] text-[#555]">{m.desc}</p>
+                      <p className="text-sm font-medium text-fg">{m.label}</p>
+                      <p className="text-xs text-fg-3">{m.desc}</p>
                     </div>
                   </div>
                 ))}

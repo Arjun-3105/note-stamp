@@ -59,7 +59,7 @@ export function TraceVisualizer({ frames, currentFrameIndex }: TraceVisualizerPr
 
   if (!frame) {
     return (
-      <div style={{ color: '#64748b', fontSize: 13, textAlign: 'center', padding: '24px 0' }}>
+      <div style={{ color: 'var(--color-fg-3)', fontSize: 13, textAlign: 'center', padding: '24px 0' }}>
         Run your code to see execution trace.
       </div>
     );
@@ -72,20 +72,20 @@ export function TraceVisualizer({ frames, currentFrameIndex }: TraceVisualizerPr
       {/* Frame info */}
       <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         <span style={{
-          background: 'rgba(124,92,255,0.2)', color: '#c4b5fd',
+          background: 'var(--color-accent-soft)', color: 'var(--color-accent-fg)',
           borderRadius: 4, padding: '2px 8px', fontSize: 11, fontFamily: 'monospace'
         }}>
           Line {frame.line}
         </span>
         <span style={{
-          background: 'rgba(255,255,255,0.07)', color: '#94a3b8',
+          background: 'var(--color-raised)', color: 'var(--color-fg-2)', border: '1px solid var(--color-line)',
           borderRadius: 4, padding: '2px 8px', fontSize: 11
         }}>
           {frame.event}
         </span>
         {frame.returnValue !== undefined && (
           <span style={{
-            background: 'rgba(16,185,129,0.15)', color: '#34d399',
+            background: 'var(--color-success-soft)', color: 'var(--color-success)',
             borderRadius: 4, padding: '2px 8px', fontSize: 11, fontFamily: 'monospace'
           }}>
             → {frame.returnValue}
@@ -95,24 +95,24 @@ export function TraceVisualizer({ frames, currentFrameIndex }: TraceVisualizerPr
 
       {/* Variable inspector */}
       <div style={{ flex: 1, overflow: 'auto' }}>
-        <div style={{ fontSize: 11, color: '#64748b', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+        <div style={{ fontSize: 12, fontWeight: 500, color: 'var(--color-fg-3)', marginBottom: 6 }}>
           Variables
         </div>
         {variables.length === 0 ? (
-          <div style={{ color: '#475569', fontSize: 12 }}>No variables in scope</div>
+          <div style={{ color: 'var(--color-fg-3)', fontSize: 12 }}>No variables in scope</div>
         ) : (
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
             <thead>
               <tr>
-                <th style={{ textAlign: 'left', color: '#64748b', fontWeight: 500, paddingBottom: 4, fontSize: 11 }}>Name</th>
-                <th style={{ textAlign: 'left', color: '#64748b', fontWeight: 500, paddingBottom: 4, fontSize: 11 }}>Value</th>
+                <th style={{ textAlign: 'left', color: 'var(--color-fg-3)', fontWeight: 500, paddingBottom: 4, fontSize: 11 }}>Name</th>
+                <th style={{ textAlign: 'left', color: 'var(--color-fg-3)', fontWeight: 500, paddingBottom: 4, fontSize: 11 }}>Value</th>
               </tr>
             </thead>
             <tbody>
               {variables.map(([name, value]) => (
-                <tr key={name} style={{ borderTop: '1px solid rgba(255,255,255,0.05)' }}>
+                <tr key={name} style={{ borderTop: '1px solid var(--color-line)' }}>
                   <td style={{ padding: '4px 8px 4px 0', color: '#93c5fd', fontFamily: 'monospace' }}>{name}</td>
-                  <td style={{ padding: '4px 0', color: '#e2e8f0', fontFamily: 'monospace', wordBreak: 'break-all' }}>{value}</td>
+                  <td style={{ padding: '4px 0', color: 'var(--color-fg)', fontFamily: 'monospace', wordBreak: 'break-all' }}>{value}</td>
                 </tr>
               ))}
             </tbody>
@@ -122,8 +122,8 @@ export function TraceVisualizer({ frames, currentFrameIndex }: TraceVisualizerPr
 
       {/* Call stack */}
       <div>
-        <div style={{ fontSize: 11, color: '#64748b', marginBottom: 6, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-          Call Stack
+        <div style={{ fontSize: 12, fontWeight: 500, color: 'var(--color-fg-3)', marginBottom: 6 }}>
+          Call stack
         </div>
         <svg ref={stackRef} style={{ width: '100%', overflow: 'visible' }} />
       </div>

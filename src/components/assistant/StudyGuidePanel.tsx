@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { formatCitationTime } from '@/lib/citations';
+import { ArrowRight, Play, RotateCw } from 'lucide-react';
 
 interface GuideSection {
   title: string;
@@ -37,7 +38,7 @@ interface StudyGuidePanelProps {
   onAsk?: (question: string) => void;
 }
 
-const card = { background: '#151922', border: '1px solid #252B36' } as const;
+const card = { background: 'var(--color-surface)', border: '1px solid var(--color-line)' } as const;
 
 export function StudyGuidePanel({ sourceId, onJump, onAsk }: StudyGuidePanelProps) {
   const [guide, setGuide] = useState<StudyGuideData | null>(null);
@@ -95,9 +96,9 @@ export function StudyGuidePanel({ sourceId, onJump, onAsk }: StudyGuidePanelProp
 
   if (loading || (pending && !guide)) {
     return (
-      <div className="rounded-[20px] p-8 text-center space-y-3 max-w-3xl" style={card}>
-        <div className="mx-auto w-6 h-6 rounded-full border-2 border-[#7C5CFF] border-t-transparent animate-spin" />
-        <p className="text-sm text-[#A2A8B5]">
+      <div className="rounded-lg p-8 text-center space-y-3 max-w-3xl flex flex-col items-center" style={card}>
+        <span className="spinner" />
+        <p className="text-sm text-fg-3">
           {pending ? 'Building your study guide. This takes about a minute for long sources.' : 'Loading study guide…'}
         </p>
       </div>
@@ -106,11 +107,11 @@ export function StudyGuidePanel({ sourceId, onJump, onAsk }: StudyGuidePanelProp
 
   if (error && !guide) {
     return (
-      <div className="rounded-[20px] p-6 space-y-3 max-w-3xl" style={card}>
-        <p className="text-sm text-red-300">{error}</p>
+      <div className="rounded-lg p-5 space-y-3 max-w-3xl" style={card}>
+        <p className="text-sm text-danger">{error}</p>
         <button
           onClick={() => { setLoading(true); void load(); }}
-          className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-[#7C5CFF] hover:bg-[#6c4fe0]"
+          className="btn btn-secondary btn-sm"
         >
           Try again
         </button>
@@ -120,8 +121,8 @@ export function StudyGuidePanel({ sourceId, onJump, onAsk }: StudyGuidePanelProp
 
   if (!guide) {
     return (
-      <div className="rounded-[20px] p-6 max-w-3xl" style={card}>
-        <p className="text-sm text-[#A2A8B5]">No study guide is available for this source yet.</p>
+      <div className="empty-state max-w-3xl">
+        <p className="text-sm text-fg-2">No study guide is available for this source yet.</p>
       </div>
     );
   }
@@ -129,40 +130,40 @@ export function StudyGuidePanel({ sourceId, onJump, onAsk }: StudyGuidePanelProp
   return (
     <div className="space-y-5 max-w-3xl">
       {/* Overview */}
-      <section className="rounded-[20px] p-5 space-y-3" style={card}>
+      <section className="rounded-lg p-5 space-y-3" style={card}>
         <div className="flex items-center justify-between gap-3">
-          <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#7C5CFF]">Overview</p>
-          <div className="flex items-center gap-2 text-[11px] text-[#A2A8B5]">
-            {guide.difficulty && <span className="px-2 py-0.5 rounded-full bg-[#252B36] capitalize">{guide.difficulty}</span>}
-            {guide.estimatedMinutes ? <span className="px-2 py-0.5 rounded-full bg-[#252B36]">~{guide.estimatedMinutes} min</span> : null}
+          <h3 className="text-sm font-semibold text-fg">Overview</h3>
+          <div className="flex items-center gap-1.5">
+            {guide.difficulty && <span className="chip capitalize">{guide.difficulty}</span>}
+            {guide.estimatedMinutes ? <span className="chip tabular-nums">~{guide.estimatedMinutes} min</span> : null}
             <button
               onClick={regenerate}
               disabled={regenerating}
-              className="px-2 py-0.5 rounded-full border border-[#343B47] hover:border-[#7C5CFF]/50 disabled:opacity-40"
+              className="btn btn-ghost btn-sm"
               title="Rebuild the study guide"
             >
-              {regenerating ? 'Rebuilding…' : '↻ Rebuild'}
+              {regenerating ? 'Rebuilding…' : <><RotateCw strokeWidth={1.75} />Rebuild</>}
             </button>
           </div>
         </div>
-        <p className="text-[14px] leading-7 text-[#D8DBE3]">{guide.overview}</p>
+        <p className="text-sm leading-7 text-fg-2">{guide.overview}</p>
         {guide.keyTopics.length > 0 && (
           <div className="flex flex-wrap gap-1.5 pt-1">
             {guide.keyTopics.map(t => (
-              <span key={t} className="text-[11px] px-2.5 py-1 rounded-full text-[#C5C9D3]" style={{ background: '#0F1115', border: '1px solid #252B36' }}>
+              <span key={t} className="chip">
                 {t}
               </span>
             ))}
           </div>
         )}
-        {error && <p className="text-xs text-red-300">{error}</p>}
+        {error && <p className="text-xs text-danger">{error}</p>}
       </section>
 
       {/* Sections */}
       {guide.sections.length > 0 && (
-        <section className="rounded-[20px] p-5 space-y-2" style={card}>
-          <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#7C5CFF] mb-1">Sections</p>
-          <ol className="space-y-2">
+        <section className="rounded-lg overflow-hidden" style={card}>
+          <h3 className="text-sm font-semibold text-fg px-5 pt-4 pb-3">Sections</h3>
+          <ol className="border-t border-line divide-y divide-line">
             {guide.sections.map((s, i) => {
               const where =
                 typeof s.startSeconds === 'number'
@@ -171,28 +172,27 @@ export function StudyGuidePanel({ sourceId, onJump, onAsk }: StudyGuidePanelProp
                     ? `p.${s.pageStart}`
                     : `§${s.chunkStart + 1}`;
               return (
-                <li key={`${s.chunkStart}-${i}`} className="rounded-xl p-3 group" style={{ background: '#0F1115', border: '1px solid #252B36' }}>
+                <li key={`${s.chunkStart}-${i}`} className="px-5 py-3 group transition-colors hover:bg-raised">
                   <div className="flex items-start gap-3">
                     <button
                       type="button"
                       onClick={() => onJump?.({ timeSeconds: s.startSeconds, page: s.pageStart, chunkIndex: s.chunkStart })}
-                      className="shrink-0 text-[11px] font-bold px-2 py-0.5 rounded-md mt-0.5 hover:opacity-80"
-                      style={{ color: '#52ebcf', background: 'rgba(82,235,207,0.08)' }}
+                      className="chip chip-accent shrink-0 mt-0.5 tabular-nums transition-colors hover:bg-accent/20"
                       title="Go to this part of the source"
                     >
-                      {typeof s.startSeconds === 'number' ? `▶ ${where}` : where}
+                      {typeof s.startSeconds === 'number' ? <><Play className="size-2.5" strokeWidth={2} fill="currentColor" />{where}</> : where}
                     </button>
                     <div className="flex-1 min-w-0">
-                      <p className="text-[13px] font-semibold text-[#F5F6F8]">{s.title}</p>
-                      <p className="text-[12.5px] leading-6 text-[#A2A8B5] mt-0.5">{s.summary}</p>
+                      <p className="text-[13px] font-medium text-fg">{s.title}</p>
+                      <p className="text-[13px] leading-6 text-fg-2 mt-0.5">{s.summary}</p>
                     </div>
                     {onAsk && (
                       <button
                         type="button"
                         onClick={() => onAsk(`Teach me the section "${s.title}".`)}
-                        className="shrink-0 text-[11px] font-semibold text-[#7C5CFF] opacity-0 group-hover:opacity-100 transition-opacity"
+                        className="btn btn-ghost btn-sm shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity"
                       >
-                        Teach me →
+                        Teach me <ArrowRight strokeWidth={1.75} />
                       </button>
                     )}
                   </div>
@@ -205,13 +205,13 @@ export function StudyGuidePanel({ sourceId, onJump, onAsk }: StudyGuidePanelProp
 
       {/* Key terms */}
       {guide.keyTerms.length > 0 && (
-        <section className="rounded-[20px] p-5" style={card}>
-          <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#7C5CFF] mb-3">Key terms</p>
-          <dl className="grid sm:grid-cols-2 gap-2.5">
+        <section className="rounded-lg p-5" style={card}>
+          <h3 className="text-sm font-semibold text-fg mb-3">Key terms</h3>
+          <dl className="grid sm:grid-cols-2 gap-2">
             {guide.keyTerms.map(k => (
-              <div key={k.term} className="rounded-xl p-3" style={{ background: '#0F1115', border: '1px solid #252B36' }}>
-                <dt className="text-[13px] font-semibold text-[#F5F6F8]">{k.term}</dt>
-                <dd className="text-[12px] leading-5 text-[#A2A8B5] mt-0.5">{k.definition}</dd>
+              <div key={k.term} className="rounded-md p-3 bg-raised border border-line">
+                <dt className="text-[13px] font-medium text-fg">{k.term}</dt>
+                <dd className="text-xs leading-5 text-fg-2 mt-0.5">{k.definition}</dd>
               </div>
             ))}
           </dl>
@@ -220,18 +220,18 @@ export function StudyGuidePanel({ sourceId, onJump, onAsk }: StudyGuidePanelProp
 
       {/* Suggested questions */}
       {guide.suggestedQuestions.length > 0 && onAsk && (
-        <section className="rounded-[20px] p-5" style={card}>
-          <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#7C5CFF] mb-3">Ask the tutor</p>
+        <section className="rounded-lg p-5" style={card}>
+          <h3 className="text-sm font-semibold text-fg mb-3">Ask the tutor</h3>
           <div className="space-y-1.5">
             {guide.suggestedQuestions.map(q => (
               <button
                 key={q}
                 type="button"
                 onClick={() => onAsk(q)}
-                className="w-full text-left text-[13px] px-3 py-2 rounded-xl text-[#C5C9D3] hover:bg-[#7C5CFF14] transition-colors"
-                style={{ background: '#0F1115', border: '1px solid #252B36' }}
+                className="group w-full text-left text-[13px] px-3 py-2 rounded-md flex items-center gap-2 text-fg-2 bg-raised border border-line hover:bg-hover hover:text-fg transition-colors"
               >
-                {q}
+                <span className="flex-1">{q}</span>
+                <ArrowRight className="size-3.5 shrink-0 text-fg-3 group-hover:text-fg-2" strokeWidth={1.75} />
               </button>
             ))}
           </div>

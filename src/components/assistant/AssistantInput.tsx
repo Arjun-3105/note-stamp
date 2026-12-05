@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect } from 'react';
+import { ArrowUp } from 'lucide-react';
 
 export interface AssistantInputProps {
   onSubmit: (message: string) => void;
@@ -41,8 +42,7 @@ export function AssistantInput({
 
   return (
     <div
-      className="flex items-end gap-2 w-full rounded-[16px] px-3.5 py-2.5 shadow-sm"
-      style={{ background: '#151922', border: '1px solid #252B36' }}
+      className="flex items-end gap-2 w-full rounded-md pl-3 pr-1.5 py-1.5 bg-surface border border-line-strong transition-colors focus-within:border-accent focus-within:ring-[3px] focus-within:ring-accent/20"
     >
       <textarea
         ref={textareaRef}
@@ -52,22 +52,16 @@ export function AssistantInput({
         onKeyDown={handleKeyDown}
         placeholder={placeholder}
         disabled={disabled}
-        className="flex-1 bg-transparent text-[#F5F6F8] placeholder-[#A2A8B5] text-[14px] resize-none outline-none min-h-[24px] max-h-[120px] leading-6"
+        className="flex-1 bg-transparent text-fg placeholder:text-fg-3 text-sm resize-none outline-none focus-visible:outline-none min-h-[24px] max-h-[120px] leading-6 py-0.5"
         style={{ scrollbarWidth: 'none' }}
       />
       <button
         onClick={handleSubmit}
         disabled={disabled || !input.trim()}
-        className="w-8 h-8 rounded-[14px] flex items-center justify-center transition-all shrink-0 shadow-sm"
-        style={{
-          background: input.trim() && !disabled ? '#7C5CFF' : '#252B36',
-          color: input.trim() && !disabled ? '#ffffff' : '#A2A8B5',
-        }}
+        aria-label="Send message"
+        className="btn btn-primary btn-icon btn-sm shrink-0"
       >
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
-          <line x1="22" y1="2" x2="11" y2="13" />
-          <polygon points="22 2 15 22 11 13 2 9 22 2" />
-        </svg>
+        <ArrowUp strokeWidth={2} />
       </button>
     </div>
   );

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
+import { Check, X } from "lucide-react";
 
 type ChecklistItem = { requirement: string; met: boolean; comment: string };
 type Assessment = {
@@ -36,16 +37,16 @@ export default function AssessmentResult({ result }: { result: Assessment }) {
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ ease: [0.16, 1, 0.3, 1], duration: 0.5 }}
-      className="rounded-2xl border border-white/[0.07] bg-[#0f0f0f] overflow-hidden"
+      className="rounded-lg border border-line bg-surface overflow-hidden"
     >
       {/* Score banner */}
-      <div className="flex items-center gap-6 border-b border-white/[0.06] px-6 py-6">
+      <div className="flex items-center gap-6 border-b border-line px-6 py-6">
         <div className="relative">
           <svg width="80" height="80" viewBox="0 0 80 80" className="-rotate-90">
-            <circle cx="40" cy="40" r="34" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="6" />
+            <circle cx="40" cy="40" r="34" fill="none" stroke="rgb(255 255 255 / 0.06)" strokeWidth="6" />
             <motion.circle
               cx="40" cy="40" r="34" fill="none"
-              stroke={result.passed ? "#22c55e" : "#ef4444"}
+              stroke={result.passed ? "var(--color-success)" : "var(--color-danger)"}
               strokeWidth="6"
               strokeLinecap="round"
               strokeDasharray={`${2 * Math.PI * 34}`}
@@ -56,8 +57,7 @@ export default function AssessmentResult({ result }: { result: Assessment }) {
           </svg>
           <div className="absolute inset-0 flex items-center justify-center">
             <span
-              className="text-xl font-black"
-              style={{ color: result.passed ? "#22c55e" : "#ef4444" }}
+              className={`text-xl font-semibold tabular-nums ${result.passed ? "text-success" : "text-danger"}`}
             >
               {displayScore}
             </span>
@@ -65,18 +65,17 @@ export default function AssessmentResult({ result }: { result: Assessment }) {
         </div>
         <div className="flex-1">
           <p
-            className="text-2xl font-black tracking-tight"
-            style={{ color: result.passed ? "#22c55e" : "#ef4444" }}
+            className={`text-xl font-semibold tracking-tight ${result.passed ? "text-success" : "text-danger"}`}
           >
-            {result.passed ? "Passed" : "Needs Work"}
+            {result.passed ? "Passed" : "Needs work"}
           </p>
-          <p className="mt-1.5 text-sm leading-relaxed text-[#666]">{result.overallFeedback}</p>
+          <p className="mt-1.5 text-sm leading-relaxed text-fg-2">{result.overallFeedback}</p>
         </div>
       </div>
 
       {/* Checklist */}
-      <div className="border-b border-white/[0.06] px-6 py-5">
-        <p className="mb-4 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#444]">Requirement Checklist</p>
+      <div className="border-b border-line px-6 py-5">
+        <p className="mb-4 text-xs font-medium text-fg-3">Requirement checklist</p>
         <div className="space-y-2">
           {result.checklist.map((item, idx) => (
             <motion.div
@@ -84,22 +83,18 @@ export default function AssessmentResult({ result }: { result: Assessment }) {
               initial={{ opacity: 0, x: -10 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ delay: 0.1 + idx * 0.08, ease: [0.16, 1, 0.3, 1], duration: 0.4 }}
-              className="flex items-start gap-3 rounded-xl border border-white/[0.05] bg-white/[0.02] px-4 py-3"
+              className="flex items-start gap-3 rounded-md border border-line bg-surface px-4 py-3"
             >
               <span
-                className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full text-[10px] font-black"
-                style={{
-                  background: item.met ? "rgba(34,197,94,0.12)" : "rgba(239,68,68,0.12)",
-                  color: item.met ? "#22c55e" : "#ef4444",
-                }}
+                className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full ${item.met ? "bg-success-soft text-success" : "bg-danger-soft text-danger"}`}
               >
-                {item.met ? "✓" : "✗"}
+                {item.met ? <Check className="size-3" strokeWidth={2} /> : <X className="size-3" strokeWidth={2} />}
               </span>
               <div>
-                <p className="text-sm font-semibold" style={{ color: item.met ? "#ccc" : "#888" }}>
+                <p className={`text-sm font-medium ${item.met ? "text-fg" : "text-fg-2"}`}>
                   {item.requirement}
                 </p>
-                <p className="mt-0.5 text-xs text-[#555]">{item.comment}</p>
+                <p className="mt-0.5 text-xs text-fg-3">{item.comment}</p>
               </div>
             </motion.div>
           ))}
@@ -109,30 +104,30 @@ export default function AssessmentResult({ result }: { result: Assessment }) {
       {/* Strengths + Gaps */}
       <div className="grid gap-px sm:grid-cols-2">
         <div className="px-6 py-5">
-          <p className="mb-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#444]">Strengths</p>
+          <p className="mb-3 text-xs font-medium text-fg-3">Strengths</p>
           <ul className="space-y-2">
             {result.strengths.map((s, i) => (
               <motion.li
                 key={i} initial={{ opacity: 0 }} animate={{ opacity: 1 }}
                 transition={{ delay: 0.4 + i * 0.06 }}
-                className="flex items-start gap-2 text-xs text-[#777]"
+                className="flex items-start gap-2 text-xs text-fg-2"
               >
-                <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-[#22c55e]/50" />
+                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-success" />
                 {s}
               </motion.li>
             ))}
           </ul>
         </div>
-        <div className="border-t border-white/[0.06] px-6 py-5 sm:border-l sm:border-t-0">
-          <p className="mb-3 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#444]">Gaps</p>
+        <div className="border-t border-line px-6 py-5 sm:border-l sm:border-t-0">
+          <p className="mb-3 text-xs font-medium text-fg-3">Gaps</p>
           <ul className="space-y-2">
             {result.gaps.map((g, i) => (
               <motion.li
                 key={i} initial={{ opacity: 0 }} animate={{ opacity: 1 }}
                 transition={{ delay: 0.4 + i * 0.06 }}
-                className="flex items-start gap-2 text-xs text-[#777]"
+                className="flex items-start gap-2 text-xs text-fg-2"
               >
-                <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-[#ef4444]/50" />
+                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-danger" />
                 {g}
               </motion.li>
             ))}
@@ -141,13 +136,13 @@ export default function AssessmentResult({ result }: { result: Assessment }) {
       </div>
 
       {result.deterministicChecks && result.deterministicChecks.some(d => d.status !== 'not_checkable') && (
-        <div className="border-t border-white/[0.06] px-6 py-4">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#444]">Automated code search</p>
+        <div className="border-t border-line px-6 py-4">
+          <p className="text-xs font-medium text-fg-3">Automated code search</p>
           <ul className="mt-2 space-y-1">
             {result.deterministicChecks.filter(d => d.status !== 'not_checkable').map((d, i) => (
-              <li key={i} className={`text-xs ${d.status === 'found' ? 'text-emerald-400' : 'text-red-400'}`}>
-                {d.status === 'found' ? '✓' : '✗'} {d.checkpoint}
-                {d.foundIn.length > 0 && <span className="text-[#555]"> — {d.foundIn.slice(0, 2).join(', ')}</span>}
+              <li key={i} className={`flex items-start gap-1.5 text-xs ${d.status === 'found' ? 'text-success' : 'text-danger'}`}>
+                {d.status === 'found' ? <Check className="size-3.5 mt-px shrink-0" strokeWidth={2} /> : <X className="size-3.5 mt-px shrink-0" strokeWidth={2} />}<span>{d.checkpoint}
+                {d.foundIn.length > 0 && <span className="text-fg-3"> — {d.foundIn.slice(0, 2).join(', ')}</span>}</span>
               </li>
             ))}
           </ul>
@@ -155,10 +150,10 @@ export default function AssessmentResult({ result }: { result: Assessment }) {
       )}
 
       {result.commitSha && (
-        <div className="border-t border-white/[0.06] px-6 py-3 text-[11px] text-[#555]">
+        <div className="border-t border-line px-6 py-3 text-xs text-fg-3">
           Graded at{' '}
           {result.repoUrl ? (
-            <a href={`${result.repoUrl}/tree/${result.commitSha}`} target="_blank" rel="noopener noreferrer" className="font-mono text-[#888] underline">
+            <a href={`${result.repoUrl}/tree/${result.commitSha}`} target="_blank" rel="noopener noreferrer" className="font-mono text-fg-2 underline underline-offset-2 hover:text-fg">
               {result.commitSha.slice(0, 10)}
             </a>
           ) : (
@@ -169,9 +164,9 @@ export default function AssessmentResult({ result }: { result: Assessment }) {
       )}
 
       {result.nextTopic && (
-        <div className="border-t border-white/[0.06] px-6 py-4">
-          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#444]">Suggested next topic</p>
-          <p className="mt-1 text-sm font-semibold text-white">{result.nextTopic}</p>
+        <div className="border-t border-line px-6 py-4">
+          <p className="text-xs font-medium text-fg-3">Suggested next topic</p>
+          <p className="mt-1 text-sm font-semibold text-fg">{result.nextTopic}</p>
         </div>
       )}
     </motion.div>

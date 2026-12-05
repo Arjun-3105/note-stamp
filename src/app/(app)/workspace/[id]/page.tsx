@@ -4,6 +4,7 @@ import { use, useCallback, useEffect, useState } from 'react';
 import { useAuth } from '@clerk/nextjs';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { ArrowLeft, CircleCheck, FileText, Layers, Link as LinkIcon, Play, Plus, Sparkles, Type, X } from 'lucide-react';
 import { AssistantPanel } from '@/components/assistant/AssistantPanel';
 import type { ParsedCitation } from '@/lib/citations';
 import { Workspace } from '@/lib/db/workspaces';
@@ -70,20 +71,35 @@ export default function WorkspaceDetailPage({ params }: { params: Promise<{ id: 
 
   if (loading) {
     return (
-      <div className="p-8 bg-[#0F1115] min-h-screen text-[#A2A8B5]">
-        <p className="text-sm font-medium">Loading workspace...</p>
+      <div className="page text-fg">
+        <div className="skeleton h-3 w-32 mb-4" />
+        <div className="skeleton h-6 w-64 mb-2" />
+        <div className="skeleton h-4 w-80 mb-8" />
+        <div className="rounded-lg border border-line bg-surface divide-y divide-line">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="flex items-center gap-3 px-4 py-3.5">
+              <div className="skeleton size-8" />
+              <div className="flex-1 space-y-2">
+                <div className="skeleton h-3.5 w-1/2" />
+                <div className="skeleton h-3 w-1/4" />
+              </div>
+            </div>
+          ))}
+        </div>
+        <p className="sr-only">Loading workspace...</p>
       </div>
     );
   }
 
   if (error || !workspace) {
     return (
-      <div className="p-8 bg-[#0F1115] min-h-screen">
-        <div className="rounded-[20px] bg-[#FF6A6A]/10 border border-[#FF6A6A]/20 p-4 text-[#FF6A6A] font-semibold mb-6">
+      <div className="page">
+        <div className="rounded-md bg-danger-soft border border-danger/25 px-4 py-3 text-sm text-danger mb-6">
           Error: {error || 'Workspace not found'}
         </div>
-        <Link href="/workspace" className="text-[#7C5CFF] font-bold hover:underline">
-          ← Back to Workspaces
+        <Link href="/workspace" className="btn btn-secondary">
+          <ArrowLeft strokeWidth={1.75} />
+          Back to Workspaces
         </Link>
       </div>
     );
@@ -92,7 +108,7 @@ export default function WorkspaceDetailPage({ params }: { params: Promise<{ id: 
   const readyCount = sources.filter(s => s.status === 'ready').length;
 
   return (
-    <div className="p-8 bg-[#0F1115] min-h-screen text-[#F5F6F8]" style={{ fontFamily: "Geist, 'Inter', sans-serif" }}>
+    <div className="page text-fg">
       {chatOpen && (
         <WorkspaceChatDrawer workspaceId={id} title={workspace.title} onClose={() => setChatOpen(false)} onOpenCitation={(c) => {
           if (!c.sourceId) return;
@@ -104,100 +120,111 @@ export default function WorkspaceDetailPage({ params }: { params: Promise<{ id: 
         }} />
       )}
       {/* Header */}
-      <div className="mb-8 flex items-start justify-between">
-        <div>
-          <Link href="/workspace" className="text-[#7C5CFF] hover:underline text-sm font-bold mb-4 inline-block">
-            ← Back to Workspaces
+      <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div className="min-w-0">
+          <Link href="/workspace" className="inline-flex items-center gap-1 text-xs text-fg-3 hover:text-fg-2 transition-colors mb-3">
+            <ArrowLeft className="size-3.5" strokeWidth={1.75} />
+            Back to Workspaces
           </Link>
-          <h1 className="text-3xl font-bold text-[#F5F6F8]">{workspace.title}</h1>
+          <h1 className="text-[22px] font-semibold tracking-tight text-fg">{workspace.title}</h1>
           {workspace.description && (
-            <p className="mt-2 text-[#A2A8B5]">{workspace.description}</p>
+            <p className="mt-1 text-sm text-fg-2">{workspace.description}</p>
           )}
-          <div className="mt-4 flex gap-3 text-sm text-[#A2A8B5] flex-wrap">
-            <span>📚 {workspace.sourceCount} sources</span>
-            <span>✓ {workspace.completedUnits}/{workspace.totalUnits} units completed</span>
+          <div className="mt-3 flex items-center gap-4 text-xs text-fg-3 flex-wrap tabular-nums">
+            <span className="inline-flex items-center gap-1.5"><Layers className="size-3.5" strokeWidth={1.75} />{workspace.sourceCount} sources</span>
+            <span className="inline-flex items-center gap-1.5"><CircleCheck className="size-3.5" strokeWidth={1.75} />{workspace.completedUnits}/{workspace.totalUnits} units completed</span>
             {Object.keys(progressMap).length > 0 && (() => {
               const vals = Object.values(progressMap);
               const avg = vals.length ? Math.round(vals.reduce((s,v)=>s+v.pct,0)/vals.length) : 0;
               const totalDone = vals.reduce((s,v)=>s+(v.doneChunks+v.donePages+v.doneTopics),0);
               const totalAll = vals.reduce((s,v)=>s+(v.totalChunks+v.totalPages+v.totalTopics),0);
-              return <span className="px-2 py-0.5 rounded-full bg-[#42C67A]/10 border border-[#42C67A]/20 text-[#42C67A] text-xs font-bold">{avg}% tracked • {totalDone}/{totalAll} items</span>;
+              return <span className="chip chip-success tabular-nums">{avg}% tracked • {totalDone}/{totalAll} items</span>;
             })()}
           </div>
         </div>
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setChatOpen(true)}
             disabled={readyCount === 0}
             title={readyCount === 0 ? 'Add a source first' : 'Ask questions answered from every source in this notebook'}
-            className="rounded-[14px] border border-[#7C5CFF]/40 bg-[#7C5CFF]/10 px-5 py-2.5 text-[#C9BCFF] font-bold hover:bg-[#7C5CFF]/20 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            className="btn btn-secondary"
           >
-            ✦ Ask across all sources
+            <Sparkles strokeWidth={1.75} />
+            Ask across all sources
           </button>
           <Link
             href={`/import?workspace=${id}`}
-            className="rounded-[14px] bg-[#7C5CFF] px-5 py-2.5 text-white font-bold hover:bg-[#7C5CFF]/90 transition-colors shadow-sm"
+            className="btn btn-primary"
           >
+            <Plus strokeWidth={1.75} />
             Add Source
           </Link>
         </div>
       </div>
 
-      {/* Sources Grid */}
+      {/* Sources */}
+      <h2 className="text-sm font-semibold text-fg mb-3">Sources</h2>
       {sources.length === 0 ? (
-        <div className="rounded-[20px] border-2 border-dashed border-[#252B36] bg-[#151922] p-12 text-center">
-          <p className="text-[#A2A8B5] mb-4 font-medium">No sources added yet</p>
+        <div className="empty-state">
+          <div className="empty-state-icon">
+            <FileText className="size-4" strokeWidth={1.75} />
+          </div>
+          <p className="text-sm font-medium text-fg">No sources added yet</p>
           <Link
             href={`/import?workspace=${id}`}
-            className="inline-block rounded-[14px] bg-[#7C5CFF] px-6 py-2.5 text-white font-bold hover:bg-[#7C5CFF]/90 transition-colors shadow-sm"
+            className="btn btn-primary mt-3"
           >
+            <Plus strokeWidth={1.75} />
             Add Your First Source
           </Link>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+        <div className="rounded-lg border border-line bg-surface divide-y divide-line overflow-hidden">
           {sources.map(source => {
             const prog = progressMap[source.$id];
             return (
             <Link
               key={source.$id}
               href={`/learn/${id}/${source.$id}`}
-              className="rounded-[20px] border border-[#252B36] bg-[#151922] p-6 hover:border-[#7C5CFF]/50 transition-all hover:-translate-y-0.5 shadow-sm"
+              className="flex items-start gap-3 px-4 py-3.5 hover:bg-hover transition-colors"
             >
-              <div className="flex items-start gap-3">
-                <div className="text-2xl">
-                  {source.sourceType === 'youtube' && '📹'}
-                  {source.sourceType === 'pdf' && '📄'}
-                  {source.sourceType === 'url' && '🔗'}
-                  {source.sourceType === 'text' && '📝'}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <h3 className="font-bold text-[#F5F6F8] line-clamp-2">{source.title}</h3>
-                  <p className="text-xs text-[#A2A8B5] mt-1 capitalize font-medium">{source.sourceType}</p>
-                  <p className="text-xs text-[#A2A8B5] mt-2 font-medium">
-                    Status: <span className={
-                      source.status === 'ready' ? 'text-[#42C67A] font-bold' :
-                      source.status === 'processing' ? 'text-[#7C5CFF] font-bold' :
-                      'text-[#FF6A6A] font-bold'
-                    }>{source.status}</span>
-                  </p>
-                  {prog && (prog.totalChunks>0 || prog.totalPages>0 || prog.totalTopics>0) ? (
-                    <div className="mt-3 space-y-1.5">
-                      <div className="h-1.5 rounded-full bg-[#0F1115] border border-[#252B36] overflow-hidden">
-                        <div className="h-full bg-[#42C67A] transition-all" style={{ width: `${prog.pct}%` }} />
-                      </div>
-                      <div className="flex gap-1.5 flex-wrap">
-                        {prog.totalChunks>0 && <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-[#0F1115] border border-[#252B36] text-[#A2A8B5]">Chunks {prog.doneChunks}/{prog.totalChunks}</span>}
-                        {prog.totalPages>0 && <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-[#0F1115] border border-[#252B36] text-[#A2A8B5]">Pages {prog.donePages}/{prog.totalPages}</span>}
-                        {prog.totalTopics>0 && <span className="text-[11px] px-1.5 py-0.5 rounded-full bg-[#42C67A]/10 border border-[#42C67A]/20 text-[#42C67A] font-bold">Topics {prog.doneTopics}/{prog.totalTopics}</span>}
-                        <span className="text-[11px] font-bold text-[#42C67A]">{prog.pct}%</span>
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="text-[11px] text-[#6b7280] mt-2">No progress yet — open to track chunks/pages/topics</p>
+              <div className="size-8 shrink-0 rounded-sm bg-raised border border-line text-fg-2 flex items-center justify-center">
+                {source.sourceType === 'youtube' && <Play className="size-4" strokeWidth={1.75} />}
+                {source.sourceType === 'pdf' && <FileText className="size-4" strokeWidth={1.75} />}
+                {source.sourceType === 'url' && <LinkIcon className="size-4" strokeWidth={1.75} />}
+                {source.sourceType === 'text' && <Type className="size-4" strokeWidth={1.75} />}
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-start justify-between gap-3">
+                  <h3 className="text-sm font-medium text-fg line-clamp-1">{source.title}</h3>
+                  {prog && (prog.totalChunks>0 || prog.totalPages>0 || prog.totalTopics>0) && (
+                    <span className="text-xs font-medium text-fg-2 tabular-nums shrink-0">{prog.pct}%</span>
                   )}
                 </div>
+                <p className="text-xs text-fg-3 mt-0.5">
+                  <span className="capitalize">{source.sourceType}</span>
+                  <span className="mx-1.5">·</span>
+                  Status: <span className={
+                    source.status === 'ready' ? 'text-success' :
+                    source.status === 'processing' ? 'text-accent-fg' :
+                    'text-danger'
+                  }>{source.status}</span>
+                </p>
+                {prog && (prog.totalChunks>0 || prog.totalPages>0 || prog.totalTopics>0) ? (
+                  <div className="mt-2.5 space-y-2">
+                    <div className="progress-track max-w-md">
+                      <div className="progress-fill green" style={{ width: `${prog.pct}%` }} />
+                    </div>
+                    <div className="flex gap-1.5 flex-wrap tabular-nums">
+                      {prog.totalChunks>0 && <span className="chip">Chunks {prog.doneChunks}/{prog.totalChunks}</span>}
+                      {prog.totalPages>0 && <span className="chip">Pages {prog.donePages}/{prog.totalPages}</span>}
+                      {prog.totalTopics>0 && <span className="chip chip-success">Topics {prog.doneTopics}/{prog.totalTopics}</span>}
+                    </div>
+                  </div>
+                ) : (
+                  <p className="text-xs text-fg-3 mt-1">No progress yet — open to track chunks/pages/topics</p>
+                )}
               </div>
             </Link>
           )})}
@@ -228,15 +255,15 @@ function WorkspaceChatDrawer({
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label="Notebook tutor">
-      <button type="button" aria-label="Close" className="absolute inset-0 bg-black/50" onClick={onClose} />
-      <div className="relative h-full w-full max-w-[480px] flex flex-col border-l border-[#252B36] bg-[#151922] shadow-2xl">
-        <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-[#252B36] shrink-0">
+      <button type="button" aria-label="Close" className="backdrop absolute inset-0" onClick={onClose} />
+      <div className="relative h-full w-full max-w-[480px] flex flex-col border-l border-line-strong bg-surface shadow-overlay">
+        <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-line shrink-0">
           <div className="min-w-0">
-            <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#7C5CFF]">Notebook tutor</p>
-            <p className="text-sm font-bold text-[#F5F6F8] truncate">{title}</p>
+            <p className="text-xs font-medium text-fg-3">Notebook tutor</p>
+            <p className="text-sm font-semibold text-fg truncate">{title}</p>
           </div>
-          <button type="button" onClick={onClose} className="text-[#A2A8B5] hover:text-white text-lg leading-none px-2" aria-label="Close">
-            ×
+          <button type="button" onClick={onClose} className="btn btn-ghost btn-icon btn-sm" aria-label="Close">
+            <X strokeWidth={1.75} />
           </button>
         </div>
         <div className="flex-1 min-h-0">

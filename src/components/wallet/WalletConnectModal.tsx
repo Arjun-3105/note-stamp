@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { ArrowUpRight, Link2, X } from "lucide-react";
 import { walletProviderName } from "@/hooks/useWallet";
 
 type InjectedProvider = {
@@ -30,7 +31,7 @@ const KNOWN_WALLETS = [
     description: "The most popular Ethereum wallet",
     installUrl: "https://metamask.io/download/",
     icon: (
-      <svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-8 h-8">
+      <svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" className="size-8">
         <rect width="40" height="40" rx="10" fill="#F6851B" fillOpacity="0.15"/>
         <path d="M31.9 8L22.1 15.2l1.8-4.2L31.9 8z" fill="#E2761B" stroke="#E2761B" strokeLinecap="round" strokeLinejoin="round"/>
         <path d="M8.1 8l9.7 7.3-1.7-4.3L8.1 8z" fill="#E4761B" stroke="#E4761B" strokeLinecap="round" strokeLinejoin="round"/>
@@ -50,7 +51,7 @@ const KNOWN_WALLETS = [
     description: "The next-gen wallet for DeFi users",
     installUrl: "https://rabby.io/",
     icon: (
-      <svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-8 h-8">
+      <svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" className="size-8">
         <rect width="40" height="40" rx="10" fill="#8697FF" fillOpacity="0.15"/>
         <path d="M20 8C13.37 8 8 13.37 8 20s5.37 12 12 12 12-5.37 12-12S26.63 8 20 8z" fill="#7084FF" fillOpacity="0.3"/>
         <path d="M16 17c0-2.21 1.79-4 4-4s4 1.79 4 4v1h-8v-1z" fill="#8697FF"/>
@@ -67,7 +68,7 @@ const KNOWN_WALLETS = [
     description: "The easiest self-custody wallet",
     installUrl: "https://www.coinbase.com/wallet/downloads",
     icon: (
-      <svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" className="w-8 h-8">
+      <svg viewBox="0 0 40 40" fill="none" xmlns="http://www.w3.org/2000/svg" className="size-8">
         <rect width="40" height="40" rx="10" fill="#1652F0" fillOpacity="0.15"/>
         <circle cx="20" cy="20" r="12" fill="#1652F0" fillOpacity="0.25"/>
         <path d="M20 12a8 8 0 100 16 8 8 0 000-16z" fill="#1652F0" fillOpacity="0.4"/>
@@ -80,19 +81,6 @@ const KNOWN_WALLETS = [
 
 function getWalletConfig(provider: InjectedProvider) {
   return KNOWN_WALLETS.find((w) => w.check(provider)) ?? null;
-}
-
-/* ── shimmer line ─────────────────────────────────────────────────────── */
-function ShimmerLine() {
-  return (
-    <div className="h-px w-full overflow-hidden bg-white/[0.06]">
-      <motion.div
-        className="h-full w-1/3 bg-gradient-to-r from-transparent via-cyan-400/40 to-transparent"
-        animate={{ x: ["-100%", "400%"] }}
-        transition={{ duration: 2.4, repeat: Infinity, ease: "linear" }}
-      />
-    </div>
-  );
 }
 
 export function WalletConnectModal({
@@ -129,7 +117,7 @@ export function WalletConnectModal({
           {/* Backdrop */}
           <motion.div
             ref={overlayRef}
-            className="fixed inset-0 z-[9000] bg-black/70 backdrop-blur-sm"
+            className="backdrop fixed inset-0 z-[9000]"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -144,18 +132,18 @@ export function WalletConnectModal({
             exit={{ opacity: 0 }}
           >
             <motion.div
-              className="relative w-full max-w-md overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0d0d0d] shadow-2xl"
-              initial={{ scale: 0.94, y: 16 }}
-              animate={{ scale: 1, y: 0 }}
-              exit={{ scale: 0.94, y: 16 }}
-              transition={{ type: "spring", stiffness: 380, damping: 32 }}
+              className="overlay relative w-full max-w-md overflow-hidden"
+              initial={{ y: 8 }}
+              animate={{ y: 0 }}
+              exit={{ y: 8 }}
+              transition={{ duration: 0.15, ease: "easeOut" }}
               onClick={(e) => e.stopPropagation()}
             >
               {/* Header */}
-              <div className="flex items-start justify-between px-6 pt-6 pb-4">
+              <div className="flex items-start justify-between border-b border-line px-5 pt-5 pb-4">
                 <div>
-                  <h2 className="text-base font-semibold text-white">Connect a wallet</h2>
-                  <p className="mt-0.5 text-xs text-[#555]">
+                  <h2 className="text-base font-semibold tracking-tight text-fg">Connect a wallet</h2>
+                  <p className="mt-0.5 text-xs text-fg-3">
                     {installedCount > 0
                       ? `${installedCount} wallet${installedCount > 1 ? "s" : ""} detected`
                       : "No wallet extensions found"}
@@ -163,18 +151,15 @@ export function WalletConnectModal({
                 </div>
                 <button
                   onClick={onClose}
-                  className="flex h-7 w-7 items-center justify-center rounded-lg text-[#444] transition hover:bg-white/[0.06] hover:text-[#aaa]"
+                  aria-label="Close"
+                  className="btn btn-ghost btn-icon btn-sm"
                 >
-                  <svg viewBox="0 0 16 16" fill="none" className="h-4 w-4">
-                    <path d="M12 4 4 12M4 4l8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-                  </svg>
+                  <X strokeWidth={1.75} />
                 </button>
               </div>
 
-              <ShimmerLine />
-
               {/* Wallet list */}
-              <div className="flex flex-col gap-1.5 p-4">
+              <div className="flex flex-col gap-1 p-3">
                 {KNOWN_WALLETS.map((wallet, i) => {
                   const providerIdx = walletOptions.findIndex((p) => wallet.check(p));
                   const isInstalled = providerIdx !== -1;
@@ -183,9 +168,9 @@ export function WalletConnectModal({
                   return (
                     <motion.div
                       key={wallet.id}
-                      initial={{ opacity: 0, x: -8 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      transition={{ delay: i * 0.06, duration: 0.25 }}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      transition={{ delay: i * 0.03, duration: 0.15 }}
                     >
                       {isInstalled ? (
                         <button
@@ -193,20 +178,20 @@ export function WalletConnectModal({
                           onClick={() => handleSelect(providerIdx)}
                           disabled={connecting}
                           className={[
-                            "group relative flex w-full items-center gap-3.5 rounded-xl border px-4 py-3 text-left transition-all duration-150",
+                            "group relative flex w-full items-center gap-3 rounded-md border px-3 py-2.5 text-left transition-colors duration-150",
                             isSelected
-                              ? "border-cyan-400/40 bg-cyan-400/[0.06]"
-                              : "border-white/[0.06] bg-white/[0.02] hover:border-white/[0.12] hover:bg-white/[0.05]",
+                              ? "border-accent bg-accent-soft"
+                              : "border-transparent hover:border-line hover:bg-hover",
                           ].join(" ")}
                         >
                           <span className="shrink-0">{wallet.icon}</span>
                           <span className="flex flex-1 flex-col">
-                            <span className="text-sm font-medium text-white">{wallet.name}</span>
-                            <span className="text-[11px] text-[#555]">{wallet.description}</span>
+                            <span className="text-sm font-medium text-fg">{wallet.name}</span>
+                            <span className="text-xs text-fg-3">{wallet.description}</span>
                           </span>
                           <span className="flex items-center gap-1.5">
-                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.8)]" />
-                            <span className="text-[10px] font-medium text-emerald-400">
+                            <span className="size-1.5 rounded-full bg-success" />
+                            <span className="text-xs text-fg-2">
                               {connecting && isSelected ? "Connecting…" : "Detected"}
                             </span>
                           </span>
@@ -216,18 +201,16 @@ export function WalletConnectModal({
                           href={wallet.installUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="group flex w-full items-center gap-3.5 rounded-xl border border-white/[0.04] bg-transparent px-4 py-3 opacity-40 transition hover:opacity-60"
+                          className="group flex w-full items-center gap-3 rounded-md border border-transparent px-3 py-2.5 transition-colors duration-150 hover:border-line hover:bg-hover"
                         >
                           <span className="shrink-0">{wallet.icon}</span>
                           <span className="flex flex-1 flex-col">
-                            <span className="text-sm font-medium text-white">{wallet.name}</span>
-                            <span className="text-[11px] text-[#555]">{wallet.description}</span>
+                            <span className="text-sm font-medium text-fg">{wallet.name}</span>
+                            <span className="text-xs text-fg-3">{wallet.description}</span>
                           </span>
-                          <span className="flex items-center gap-1 text-[10px] text-[#444]">
+                          <span className="flex items-center gap-1 text-xs text-fg-3 group-hover:text-fg-2">
                             Install
-                            <svg viewBox="0 0 12 12" fill="none" className="h-2.5 w-2.5">
-                              <path d="M2 10 10 2M5 2h5v5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-                            </svg>
+                            <ArrowUpRight className="size-3" strokeWidth={1.75} />
                           </span>
                         </a>
                       )}
@@ -247,21 +230,21 @@ export function WalletConnectModal({
                         type="button"
                         onClick={() => handleSelect(actualIdx)}
                         disabled={connecting}
-                        initial={{ opacity: 0, x: -8 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        transition={{ delay: (KNOWN_WALLETS.length + i) * 0.06 }}
-                        className="flex w-full items-center gap-3.5 rounded-xl border border-white/[0.06] bg-white/[0.02] px-4 py-3 text-left transition hover:border-white/[0.12] hover:bg-white/[0.05]"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        transition={{ delay: (KNOWN_WALLETS.length + i) * 0.03, duration: 0.15 }}
+                        className="flex w-full items-center gap-3 rounded-md border border-transparent px-3 py-2.5 text-left transition-colors duration-150 hover:border-line hover:bg-hover"
                       >
-                        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] text-base">
-                          🔗
+                        <span className="grid size-8 shrink-0 place-items-center rounded-md border border-line bg-raised text-fg-2">
+                          <Link2 className="size-4" strokeWidth={1.75} />
                         </span>
                         <span className="flex flex-1 flex-col">
-                          <span className="text-sm font-medium text-white">{name}</span>
-                          <span className="text-[11px] text-[#555]">Browser extension wallet</span>
+                          <span className="text-sm font-medium text-fg">{name}</span>
+                          <span className="text-xs text-fg-3">Browser extension wallet</span>
                         </span>
                         <span className="flex items-center gap-1.5">
-                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_6px_rgba(52,211,153,0.8)]" />
-                          <span className="text-[10px] font-medium text-emerald-400">Detected</span>
+                          <span className="size-1.5 rounded-full bg-success" />
+                          <span className="text-xs text-fg-2">Detected</span>
                         </span>
                       </motion.button>
                     );
@@ -275,7 +258,7 @@ export function WalletConnectModal({
                     initial={{ opacity: 0, height: 0 }}
                     animate={{ opacity: 1, height: "auto" }}
                     exit={{ opacity: 0, height: 0 }}
-                    className="mx-4 mb-2 rounded-lg border border-rose-500/20 bg-rose-500/[0.08] px-3 py-2 text-[11px] text-rose-400"
+                    className="mx-3 mb-3 rounded-md border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger"
                   >
                     {error}
                   </motion.p>
@@ -283,10 +266,10 @@ export function WalletConnectModal({
               </AnimatePresence>
 
               {/* Footer */}
-              <div className="border-t border-white/[0.04] px-6 py-3">
-                <p className="text-center text-[10px] text-[#818181]">
+              <div className="border-t border-line px-5 py-3">
+                <p className="text-center text-xs text-fg-3">
                   By connecting you agree to the{" "}
-                  <span className="cursor-pointer text-[#555] underline underline-offset-2 hover:text-[#888]">
+                  <span className="cursor-pointer text-fg-2 underline underline-offset-2 hover:text-fg">
                     Terms of Service
                   </span>
                 </p>

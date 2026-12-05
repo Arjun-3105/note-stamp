@@ -2,6 +2,7 @@
 
 import { BubbleMenu as TiptapBubbleMenu, Editor } from '@tiptap/react';
 import { useState } from 'react';
+import { Check, Lightbulb, ListCollapse } from 'lucide-react';
 
 export interface BubbleMenuProps {
   editor: Editor;
@@ -126,32 +127,32 @@ export function BubbleMenu({ editor, sourceId }: BubbleMenuProps) {
     <TiptapBubbleMenu
       editor={editor}
       tippyOptions={{ duration: 100 }}
-      className="flex gap-1 bg-white rounded-lg shadow-lg border border-gray-200 p-2"
+      className="overlay !rounded-md flex gap-0.5 p-1"
     >
       <BubbleMenuButton
         onClick={handleCorrect}
         disabled={isLoading}
         title="Correct text"
       >
-        ✓ Fix
+        <Check strokeWidth={1.75} />Fix
       </BubbleMenuButton>
       <BubbleMenuButton
         onClick={handleSummarize}
         disabled={isLoading}
         title="Summarize selection"
       >
-        📋 Summarize
+        <ListCollapse strokeWidth={1.75} />Summarize
       </BubbleMenuButton>
       <BubbleMenuButton
         onClick={handleExplain}
         disabled={isLoading}
         title="Explain selection"
       >
-        💡 Explain
+        <Lightbulb strokeWidth={1.75} />Explain
       </BubbleMenuButton>
 
       {error && (
-        <div className="px-2 py-1 text-xs text-red-600 whitespace-nowrap">
+        <div className="px-2 py-1 text-xs text-danger whitespace-nowrap">
           {error}
         </div>
       )}
@@ -175,7 +176,7 @@ function BubbleMenuButton({
       onClick={onClick}
       disabled={disabled}
       title={title}
-      className="px-3 py-1 text-sm rounded font-medium transition-colors bg-gray-50 text-gray-700 hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed border border-gray-200"
+      className="btn btn-ghost btn-sm"
     >
       {children}
     </button>

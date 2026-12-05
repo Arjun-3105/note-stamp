@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { ArrowRight, Check, CircleCheck, Lightbulb, Loader2, Target, X } from "lucide-react";
 
 /* ─── types ──────────────────────────────────────────────────────────────── */
 export type QuizQuestionResult = {
@@ -77,14 +78,14 @@ function ScoreDonut({ score, passed, active }: { score: number; passed: boolean;
   const R = 72;
   const C = 2 * Math.PI * R;
   const displayScore = useCountUp(score, 1400, active);
-  const color = passed ? "#ffffff" : "#ef4444";
+  const color = passed ? "var(--color-success)" : "var(--color-danger)";
   return (
     <div className="relative mx-auto" style={{ width: 180, height: 180 }}>
       <svg width="180" height="180" viewBox="0 0 180 180" className="-rotate-90 absolute inset-0">
-        <circle cx="90" cy="90" r={R} fill="none" stroke="rgba(255,255,255,0.05)" strokeWidth="10" />
+        <circle cx="90" cy="90" r={R} fill="none" stroke="rgb(255 255 255 / 0.06)" strokeWidth="8" />
         <motion.circle
           cx="90" cy="90" r={R} fill="none" stroke={color}
-          strokeWidth="10" strokeLinecap="round" strokeDasharray={C}
+          strokeWidth="8" strokeLinecap="round" strokeDasharray={C}
           initial={{ strokeDashoffset: C }}
           animate={active ? { strokeDashoffset: C * (1 - score / 100) } : { strokeDashoffset: C }}
           transition={{ duration: 1.4, ease: [0.16, 1, 0.3, 1], delay: 0.15 }}
@@ -100,7 +101,7 @@ function ScoreDonut({ score, passed, active }: { score: number; passed: boolean;
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
         <motion.span
-          className="text-5xl font-black tabular-nums"
+          className="text-5xl font-semibold tracking-tight tabular-nums"
           style={{ color }}
           initial={{ opacity: 0, scale: 0.7 }}
           animate={active ? { opacity: 1, scale: 1 } : {}}
@@ -108,7 +109,7 @@ function ScoreDonut({ score, passed, active }: { score: number; passed: boolean;
         >
           {displayScore}
         </motion.span>
-        <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#444]">/ 100</span>
+        <span className="text-xs text-fg-3 tabular-nums">/ 100</span>
       </div>
     </div>
   );
@@ -121,7 +122,7 @@ function AnswerBars({ questions, active }: { questions: QuizQuestionResult[]; ac
       {questions.map((q, i) => (
         <motion.div
           key={i} className="flex-1 rounded-sm"
-          style={{ background: q.isCorrect ? "rgba(255,255,255,0.7)" : "rgba(239,68,68,0.4)" }}
+          style={{ background: q.isCorrect ? "var(--color-success)" : "var(--color-danger)", opacity: 0.7 }}
           initial={{ scaleY: 0, originY: "bottom" }}
           animate={active ? { scaleY: 1 } : { scaleY: 0 }}
           transition={{ duration: 0.3, delay: 0.5 + i * 0.05, ease: "easeOut" }}
@@ -134,7 +135,7 @@ function AnswerBars({ questions, active }: { questions: QuizQuestionResult[]; ac
 /* ─── option label (A B C D) ─────────────────────────────────────────────── */
 function OptionLabel({ index }: { index: number }) {
   return (
-    <span className="font-mono text-[10px] font-bold opacity-40">
+    <span className="font-mono text-[11px] font-medium text-fg-3">
       {String.fromCharCode(65 + index)}.
     </span>
   );
@@ -225,7 +226,7 @@ export function QuizReportModal({ open, onClose, data, mintContext, onRetry }: P
         <>
           {/* Backdrop */}
           <motion.div
-            className="fixed inset-0 z-[9000] bg-black/80 backdrop-blur-md"
+            className="backdrop fixed inset-0 z-[9000]"
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
             onClick={onClose}
           />
@@ -233,7 +234,7 @@ export function QuizReportModal({ open, onClose, data, mintContext, onRetry }: P
           {/* Sheet */}
           <motion.div
             ref={ref}
-            className="fixed inset-x-0 bottom-0 z-[9001] mx-auto flex max-h-[92vh] max-w-3xl flex-col overflow-hidden rounded-t-3xl border border-white/[0.07] bg-[#080808] md:inset-0 md:m-auto md:max-h-[90vh] md:rounded-3xl"
+            className="fixed inset-x-0 bottom-0 z-[9001] mx-auto flex max-h-[92vh] max-w-3xl flex-col overflow-hidden overlay rounded-b-none md:rounded-b-lg md:inset-0 md:m-auto md:max-h-[90vh] md:rounded-lg"
             initial={{ opacity: 0, y: 40 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 40 }}
@@ -241,46 +242,39 @@ export function QuizReportModal({ open, onClose, data, mintContext, onRetry }: P
             onClick={(e) => e.stopPropagation()}
           >
             {/* ── header ─────────────────────────────────────────────────── */}
-            <div className="flex shrink-0 items-center justify-between border-b border-white/[0.06] px-6 py-4">
+            <div className="flex shrink-0 items-center justify-between border-b border-line px-6 py-4">
               <div className="flex items-center gap-3">
-                <span
-                  className="rounded-lg px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em]"
-                  style={{
-                    background: data.passed ? "rgba(255,255,255,0.07)" : "rgba(239,68,68,0.08)",
-                    color:      data.passed ? "#fff" : "#ef4444",
-                  }}
-                >
-                  {data.passed ? "Passed" : "Needs Work"}
+                <span className={`chip ${data.passed ? "chip-success" : "chip-danger"}`}>
+                  {data.passed ? "Passed" : "Needs work"}
                 </span>
-                <span className="text-xs text-[#444]">{data.topic}</span>
-                <span className="text-[10px] text-[#333]">MCQ Quiz</span>
+                <span className="text-sm font-medium text-fg">{data.topic}</span>
+                <span className="text-xs text-fg-3">MCQ quiz</span>
               </div>
               <button
                 onClick={onClose}
-                className="flex h-7 w-7 items-center justify-center rounded-lg text-[#444] transition hover:bg-white/[0.06] hover:text-[#aaa]"
+                className="btn btn-ghost btn-icon btn-sm"
+                aria-label="Close"
               >
-                <svg viewBox="0 0 16 16" fill="none" className="h-3.5 w-3.5">
-                  <path d="M12 4 4 12M4 4l8 8" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-                </svg>
+                <X className="size-4" strokeWidth={1.75} />
               </button>
             </div>
 
             {/* ── tabs ───────────────────────────────────────────────────── */}
-            <div className="flex shrink-0 gap-0 border-b border-white/[0.06]">
+            <div className="flex shrink-0 gap-1 border-b border-line px-4">
               {(["overview", "questions", "improve"] as const).map((t) => (
                 <button
                   key={t}
                   onClick={() => setTab(t)}
                   className={[
-                    "relative flex-1 px-4 py-3 text-[11px] font-semibold uppercase tracking-[0.12em] transition",
-                    tab === t ? "text-white" : "text-[#444] hover:text-[#777]",
+                    "relative px-3 py-3 text-[13px] font-medium capitalize transition-colors",
+                    tab === t ? "text-fg" : "text-fg-3 hover:text-fg",
                   ].join(" ")}
                 >
                   {t}
                   {tab === t && (
                     <motion.span
                       layoutId="quiz-tab-line"
-                      className="absolute inset-x-0 bottom-0 h-px bg-white"
+                      className="absolute inset-x-0 bottom-0 h-px bg-fg"
                       transition={{ type: "spring", stiffness: 400, damping: 32 }}
                     />
                   )}
@@ -307,18 +301,18 @@ export function QuizReportModal({ open, onClose, data, mintContext, onRetry }: P
                         {/* accuracy bar */}
                         <div className="space-y-2">
                           <div className="flex items-end justify-between">
-                            <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#444]">Accuracy</span>
-                            <span className="font-mono text-sm font-bold text-white">{data.correct}/{data.total}</span>
+                            <span className="text-xs font-medium text-fg-3">Accuracy</span>
+                            <span className="text-sm font-semibold text-fg tabular-nums">{data.correct}/{data.total}</span>
                           </div>
-                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.05]">
+                          <div className="progress-track w-full">
                             <motion.div
-                              className="h-full rounded-full bg-white"
+                              className="h-full rounded-full bg-accent"
                               initial={{ width: 0 }}
                               animate={open ? { width: `${accuracyPct}%` } : { width: 0 }}
                               transition={{ duration: 1.2, ease: [0.16, 1, 0.3, 1], delay: 0.4 }}
                             />
                           </div>
-                          <div className="flex justify-between text-[10px] text-[#444]">
+                          <div className="flex justify-between text-xs text-fg-3 tabular-nums">
                             <span>{data.correct} correct</span>
                             <span>{data.total - data.correct} wrong</span>
                           </div>
@@ -326,15 +320,15 @@ export function QuizReportModal({ open, onClose, data, mintContext, onRetry }: P
 
                         {/* correct/wrong stat cards */}
                         <div className="grid grid-cols-2 gap-3">
-                          <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] p-4 text-center">
-                            <p className="text-2xl font-black text-white">{data.correct}</p>
-                            <p className="mt-0.5 text-[10px] text-[#444]">Correct answers</p>
+                          <div className="rounded-md border border-line bg-surface p-4 text-center">
+                            <p className="stat-value">{data.correct}</p>
+                            <p className="mt-0.5 text-xs text-fg-3">Correct answers</p>
                           </div>
-                          <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] p-4 text-center">
-                            <p className="text-2xl font-black" style={{ color: data.total - data.correct > 0 ? "#ef4444" : "#22c55e" }}>
+                          <div className="rounded-md border border-line bg-surface p-4 text-center">
+                            <p className={`stat-value ${data.total - data.correct > 0 ? "!text-danger" : "!text-success"}`}>
                               {data.total - data.correct}
                             </p>
-                            <p className="mt-0.5 text-[10px] text-[#444]">Wrong answers</p>
+                            <p className="mt-0.5 text-xs text-fg-3">Wrong answers</p>
                           </div>
                         </div>
 
@@ -343,17 +337,17 @@ export function QuizReportModal({ open, onClose, data, mintContext, onRetry }: P
                     </div>
 
                     {/* overall verdict text — AI-powered when ready */}
-                    <div className="mb-6 rounded-xl border border-white/[0.06] bg-white/[0.02] px-5 py-4">
+                    <div className="mb-6 rounded-md border border-line bg-surface px-5 py-4">
                       <div className="mb-2 flex items-center gap-2">
-                        <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#444]">AI Feedback</p>
+                        <p className="text-xs font-medium text-fg-3">AI feedback</p>
                         {aiLoading && (
-                          <span className="flex items-center gap-1 text-[9px] text-[#333] uppercase tracking-widest">
-                            <span className="inline-block h-1 w-1 rounded-full bg-[#444] animate-pulse" />
+                          <span className="flex items-center gap-1.5 text-xs text-fg-3">
+                            <span className="spinner !size-3" />
                             analysing
                           </span>
                         )}
                       </div>
-                      <p className="text-sm leading-relaxed text-[#aaa]">
+                      <p className="text-sm leading-relaxed text-fg-2">
                         {aiAnalysis?.overallFeedback ?? (
                           data.passed
                             ? `You scored ${data.score}/100 — answering ${data.correct} out of ${data.total} questions correctly. Strong understanding of ${data.topic}. You're ready to mint your Proof of Learning NFT.`
@@ -364,38 +358,38 @@ export function QuizReportModal({ open, onClose, data, mintContext, onRetry }: P
 
                     {/* strengths / gaps grid */}
                     <div className="grid gap-3 sm:grid-cols-2">
-                      <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] p-4">
-                        <p className="mb-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#444]">You knew</p>
+                      <div className="rounded-md border border-line bg-surface p-4">
+                        <p className="mb-3 text-xs font-medium text-fg-3">You knew</p>
                         {rightQuestions.length === 0 ? (
-                          <p className="text-xs text-[#444]">No correct answers yet.</p>
+                          <p className="text-xs text-fg-2">No correct answers yet.</p>
                         ) : (
                           <ul className="space-y-2.5">
                             {rightQuestions.map((q, i) => (
                               <motion.li
                                 key={i} initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }}
                                 transition={{ delay: 0.3 + i * 0.07 }}
-                                className="flex items-start gap-2.5 text-xs text-[#777]"
+                                className="flex items-start gap-2.5 text-xs text-fg-2"
                               >
-                                <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-white/40" />
+                                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-success" />
                                 {truncate(q.question, 60)}
                               </motion.li>
                             ))}
                           </ul>
                         )}
                       </div>
-                      <div className="rounded-xl border border-red-500/10 bg-red-500/[0.03] p-4">
-                        <p className="mb-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#444]">Needs review</p>
+                      <div className="rounded-md border border-line bg-surface p-4">
+                        <p className="mb-3 text-xs font-medium text-fg-3">Needs review</p>
                         {wrongQuestions.length === 0 ? (
-                          <p className="text-xs text-[#444]">All correct — perfect score!</p>
+                          <p className="text-xs text-fg-2">All correct — perfect score!</p>
                         ) : (
                           <ul className="space-y-2.5">
                             {wrongQuestions.map((q, i) => (
                               <motion.li
                                 key={i} initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }}
                                 transition={{ delay: 0.3 + i * 0.07 }}
-                                className="flex items-start gap-2.5 text-xs text-[#777]"
+                                className="flex items-start gap-2.5 text-xs text-fg-3"
                               >
-                                <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-red-500/50" />
+                                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-danger" />
                                 {truncate(q.question, 60)}
                               </motion.li>
                             ))}
@@ -408,15 +402,13 @@ export function QuizReportModal({ open, onClose, data, mintContext, onRetry }: P
                     <motion.div
                       initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }}
                       transition={{ delay: 0.5 }}
-                      className="mt-4 flex items-center justify-between rounded-xl border border-white/[0.05] bg-white/[0.02] px-5 py-3"
+                      className="mt-4 flex items-center justify-between rounded-md border border-line bg-surface px-5 py-3"
                     >
                       <div>
-                        <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#444]">Study next</p>
-                        <p className="mt-0.5 text-sm font-bold text-white">{nextTopic}</p>
+                        <p className="text-xs font-medium text-fg-3">Study next</p>
+                        <p className="mt-0.5 text-sm font-semibold text-fg">{nextTopic}</p>
                       </div>
-                      <svg viewBox="0 0 20 20" fill="none" className="h-4 w-4 text-[#818181]">
-                        <path d="M4 10h12M10 4l6 6-6 6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
-                      </svg>
+                      <ArrowRight className="size-4 text-fg-3" strokeWidth={1.75} />
                     </motion.div>
                   </motion.div>
                 )}
@@ -431,13 +423,13 @@ export function QuizReportModal({ open, onClose, data, mintContext, onRetry }: P
                   >
                     {/* summary bar */}
                     <div className="mb-5">
-                      <div className="mb-1.5 flex justify-between text-[10px] text-[#444]">
+                      <div className="mb-1.5 flex justify-between text-xs text-fg-3 tabular-nums">
                         <span>{data.correct} correct</span>
                         <span>{accuracyPct}%</span>
                       </div>
-                      <div className="h-1 w-full overflow-hidden rounded-full bg-white/[0.05]">
+                      <div className="progress-track w-full">
                         <motion.div
-                          className="h-full rounded-full bg-white"
+                          className="h-full rounded-full bg-accent"
                           initial={{ width: 0 }}
                           animate={{ width: `${accuracyPct}%` }}
                           transition={{ duration: 1, ease: [0.16, 1, 0.3, 1] }}
@@ -452,29 +444,20 @@ export function QuizReportModal({ open, onClose, data, mintContext, onRetry }: P
                           initial={{ opacity: 0, x: -10 }}
                           animate={{ opacity: 1, x: 0 }}
                           transition={{ delay: idx * 0.05, duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-                          className="rounded-xl border bg-white/[0.02] p-4"
-                          style={{ borderColor: q.isCorrect ? "rgba(255,255,255,0.07)" : "rgba(239,68,68,0.15)" }}
+                          className={`rounded-md border bg-surface p-4 ${q.isCorrect ? "border-line" : "border-danger/20"}`}
                         >
                           {/* question header */}
                           <div className="mb-3 flex items-start gap-3">
                             <span
-                              className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full text-[10px] font-black"
-                              style={{
-                                background: q.isCorrect ? "rgba(255,255,255,0.08)" : "rgba(239,68,68,0.1)",
-                                color:      q.isCorrect ? "#fff" : "#ef4444",
-                              }}
+                              className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full ${q.isCorrect ? "bg-success-soft text-success" : "bg-danger-soft text-danger"}`}
                             >
-                              {q.isCorrect ? "✓" : "✗"}
+                              {q.isCorrect ? <Check className="size-3" strokeWidth={2} /> : <X className="size-3" strokeWidth={2} />}
                             </span>
-                            <p className="flex-1 text-sm font-semibold leading-snug text-[#ccc]">
+                            <p className="flex-1 text-sm font-medium leading-snug text-fg">
                               {q.question}
                             </p>
                             <span
-                              className="shrink-0 rounded-md px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide"
-                              style={{
-                                background: q.isCorrect ? "rgba(255,255,255,0.05)" : "rgba(239,68,68,0.08)",
-                                color:      q.isCorrect ? "#666" : "#ef4444",
-                              }}
+                              className={`chip shrink-0 ${q.isCorrect ? "chip-success" : "chip-danger"}`}
                             >
                               {q.isCorrect ? "correct" : "wrong"}
                             </span>
@@ -486,22 +469,22 @@ export function QuizReportModal({ open, onClose, data, mintContext, onRetry }: P
                               const isCorrect = oi === q.correctAnswerIndex;
                               const isYours   = oi === q.yourAnswerIndex;
                               const highlight = isCorrect
-                                ? "border-white/20 bg-white/[0.05] text-white"
+                                ? "border-success/25 bg-success-soft text-fg"
                                 : isYours && !q.isCorrect
-                                  ? "border-red-500/30 bg-red-500/[0.06] text-red-400"
-                                  : "border-transparent text-[#444]";
+                                  ? "border-danger/25 bg-danger-soft text-danger"
+                                  : "border-transparent text-fg-2";
                               return (
                                 <div
                                   key={oi}
-                                  className={`flex items-center gap-2.5 rounded-lg border px-3 py-2 text-xs ${highlight}`}
+                                  className={`flex items-center gap-2.5 rounded-sm border px-3 py-2 text-xs ${highlight}`}
                                 >
                                   <OptionLabel index={oi} />
                                   <span className="flex-1">{opt}</span>
                                   {isCorrect && (
-                                    <span className="text-[9px] font-bold uppercase tracking-wide text-white/40">correct</span>
+                                    <span className="text-[11px] font-medium text-success">correct</span>
                                   )}
                                   {isYours && !q.isCorrect && (
-                                    <span className="text-[9px] font-bold uppercase tracking-wide text-red-400/60">your answer</span>
+                                    <span className="text-[11px] font-medium text-danger">your answer</span>
                                   )}
                                 </div>
                               );
@@ -525,16 +508,16 @@ export function QuizReportModal({ open, onClose, data, mintContext, onRetry }: P
                     {aiLoading && (
                       <div className="space-y-3">
                         <div className="flex items-center gap-2 mb-4">
-                          <span className="h-1.5 w-1.5 rounded-full bg-violet-400/60 animate-pulse" />
-                          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#444]">
+                          <span className="spinner !size-3" />
+                          <p className="text-xs font-medium text-fg-3">
                             AI is analysing your answers…
                           </p>
                         </div>
                         {[1, 2, 3].map((i) => (
-                          <div key={i} className="rounded-xl border border-white/[0.05] bg-white/[0.02] p-4 animate-pulse space-y-2">
-                            <div className="h-2.5 w-2/3 rounded-full bg-white/[0.06]" />
-                            <div className="h-2 w-full rounded-full bg-white/[0.04]" />
-                            <div className="h-2 w-4/5 rounded-full bg-white/[0.04]" />
+                          <div key={i} className="rounded-md border border-line bg-surface p-4 space-y-2">
+                            <div className="skeleton h-2.5 w-2/3" />
+                            <div className="skeleton h-2 w-full" />
+                            <div className="skeleton h-2 w-4/5" />
                           </div>
                         ))}
                       </div>
@@ -542,24 +525,24 @@ export function QuizReportModal({ open, onClose, data, mintContext, onRetry }: P
 
                     {/* AI error state with retry */}
                     {!aiLoading && aiError && (
-                      <div className="rounded-xl border border-amber-500/15 bg-amber-500/[0.04] px-5 py-4">
-                        <p className="text-sm font-semibold text-amber-400/80 mb-1">Couldn't load AI analysis</p>
-                        <p className="text-xs text-[#555] mb-3">The AI coach is unavailable right now. You can still review your answers in the Questions tab.</p>
+                      <div className="rounded-md border border-warn/25 bg-warn-soft px-5 py-4">
+                        <p className="text-sm font-semibold text-warn mb-1">Couldn't load AI analysis</p>
+                        <p className="text-xs text-fg-3 mb-3">The AI coach is unavailable right now. You can still review your answers in the Questions tab.</p>
                         <button
                           onClick={() => { hasFetchedRef.current = false; fetchAnalysis(); }}
-                          className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-[#888] transition hover:bg-white/[0.08] hover:text-white"
+                          className="btn btn-secondary btn-sm"
                         >
-                          Retry Analysis
+                          Retry analysis
                         </button>
                       </div>
                     )}
 
                     {/* Perfect score state */}
                     {!aiLoading && !aiError && wrongQuestions.length === 0 && (
-                      <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-5 py-6 text-center">
-                        <p className="text-2xl mb-2">🎯</p>
-                        <p className="text-sm font-semibold text-white mb-1">Perfect score!</p>
-                        <p className="text-xs text-[#555]">No concepts to revisit — you got everything right.</p>
+                      <div className="rounded-md border border-line bg-surface px-5 py-6 text-center">
+                        <div className="empty-state-icon mx-auto mb-3"><Target className="size-4" strokeWidth={1.75} /></div>
+                        <p className="text-sm font-semibold text-fg mb-1">Perfect score!</p>
+                        <p className="text-xs text-fg-3">No concepts to revisit — you got everything right.</p>
                       </div>
                     )}
 
@@ -567,12 +550,11 @@ export function QuizReportModal({ open, onClose, data, mintContext, onRetry }: P
                     {!aiLoading && !aiError && wrongQuestions.length > 0 && (
                       <div>
                         <div className="mb-3 flex items-center gap-2">
-                          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#444]">
+                          <p className="text-xs font-medium text-fg-3">
                             Concepts to revisit ({wrongQuestions.length})
                           </p>
                           {aiAnalysis && (
-                            <span className="flex items-center gap-1 rounded-md border border-violet-500/20 bg-violet-500/[0.05] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-violet-400/70">
-                              <span className="h-1 w-1 rounded-full bg-violet-400/60" />
+                            <span className="chip chip-accent">
                               AI
                             </span>
                           )}
@@ -584,33 +566,33 @@ export function QuizReportModal({ open, onClose, data, mintContext, onRetry }: P
                               <motion.div
                                 key={i} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }}
                                 transition={{ delay: i * 0.07 }}
-                                className="rounded-xl border border-red-500/10 bg-red-500/[0.03] p-4"
+                                className="rounded-md border border-line bg-surface p-4"
                               >
                                 {/* Concept tag */}
                                 {aiWeak?.concept ? (
-                                  <span className="mb-2 inline-block rounded-md border border-red-500/20 bg-red-500/[0.06] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-red-400/70">
+                                  <span className="chip chip-danger mb-2">
                                     {aiWeak.concept}
                                   </span>
                                 ) : (
-                                  <span className="mb-2 inline-block rounded-md border border-white/[0.07] bg-white/[0.03] px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide text-[#555]">
+                                  <span className="chip mb-2">
                                     Q{i + 1}
                                   </span>
                                 )}
 
-                                <p className="text-sm font-semibold text-[#888] leading-snug">{q.question}</p>
+                                <p className="text-sm font-medium text-fg leading-snug">{q.question}</p>
 
                                 {/* Correct / your answer */}
                                 <div className="mt-3 space-y-1.5">
-                                  <div className="flex items-start gap-2 rounded-lg border border-white/[0.07] bg-white/[0.03] px-3 py-2">
-                                    <span className="mt-0.5 text-[9px] font-bold uppercase text-white/30">✓ Correct</span>
-                                    <span className="flex-1 text-xs text-white/70">
+                                  <div className="flex items-start gap-2 rounded-sm border border-success/20 bg-success-soft px-3 py-2">
+                                    <span className="mt-px text-[11px] font-medium text-success shrink-0">Correct</span>
+                                    <span className="flex-1 text-xs text-fg">
                                       {String.fromCharCode(65 + q.correctAnswerIndex)}. {q.options[q.correctAnswerIndex]}
                                     </span>
                                   </div>
                                   {q.yourAnswerIndex !== undefined && !q.isCorrect && (
-                                    <div className="flex items-start gap-2 rounded-lg border border-red-500/15 bg-red-500/[0.04] px-3 py-2">
-                                      <span className="mt-0.5 text-[9px] font-bold uppercase text-red-400/50">✗ Yours</span>
-                                      <span className="flex-1 text-xs text-red-400/60">
+                                    <div className="flex items-start gap-2 rounded-sm border border-danger/20 bg-danger-soft px-3 py-2">
+                                      <span className="mt-px text-[11px] font-medium text-danger shrink-0">Yours</span>
+                                      <span className="flex-1 text-xs text-danger">
                                         {String.fromCharCode(65 + q.yourAnswerIndex)}. {q.options[q.yourAnswerIndex]}
                                       </span>
                                     </div>
@@ -619,24 +601,22 @@ export function QuizReportModal({ open, onClose, data, mintContext, onRetry }: P
 
                                 {/* AI explanation + study tip */}
                                 {aiWeak ? (
-                                  <div className="mt-3 space-y-2 border-t border-white/[0.05] pt-3">
-                                    <p className="text-xs text-[#666] leading-relaxed">
-                                      <span className="font-semibold text-[#555]">Why this matters: </span>
+                                  <div className="mt-3 space-y-2 border-t border-line pt-3">
+                                    <p className="text-xs text-fg-2 leading-relaxed">
+                                      <span className="font-medium text-fg">Why this matters: </span>
                                       {aiWeak.why}
                                     </p>
-                                    <div className="flex items-start gap-2 rounded-lg border border-violet-500/10 bg-violet-500/[0.04] px-3 py-2.5">
-                                      <svg viewBox="0 0 16 16" fill="none" className="mt-0.5 h-3.5 w-3.5 shrink-0 text-violet-400/60">
-                                        <path d="M8 1v14M1 8h14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"/>
-                                      </svg>
+                                    <div className="flex items-start gap-2 rounded-sm border border-line bg-raised px-3 py-2.5">
+                                      <Lightbulb className="mt-0.5 size-3.5 shrink-0 text-fg-2" strokeWidth={1.75} />
                                       <div>
-                                        <p className="text-[9px] font-bold uppercase tracking-wide text-violet-400/50 mb-1">Study Tip</p>
-                                        <p className="text-[11px] text-violet-200/60 leading-relaxed">{aiWeak.studyTip}</p>
+                                        <p className="text-xs font-medium text-fg mb-1">Study tip</p>
+                                        <p className="text-xs text-fg-2 leading-relaxed">{aiWeak.studyTip}</p>
                                       </div>
                                     </div>
                                   </div>
                                 ) : (
                                   /* Static fallback when AI didn't return this entry */
-                                  <p className="mt-2 text-xs text-[#444]">Review this concept and try the question again.</p>
+                                  <p className="mt-2 text-xs text-fg-2">Review this concept and try the question again.</p>
                                 )}
                               </motion.div>
                             );
@@ -648,7 +628,7 @@ export function QuizReportModal({ open, onClose, data, mintContext, onRetry }: P
                     {/* AI strengths */}
                     {!aiLoading && !aiError && (aiAnalysis?.strengths ?? rightQuestions.map((q) => q.question)).length > 0 && (
                       <div>
-                        <p className="mb-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-[#444]">
+                        <p className="mb-3 text-xs font-medium text-fg-3">
                           What you nailed
                         </p>
                         <div className="space-y-2">
@@ -656,10 +636,10 @@ export function QuizReportModal({ open, onClose, data, mintContext, onRetry }: P
                             <motion.div
                               key={i} initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }}
                               transition={{ delay: 0.2 + i * 0.06 }}
-                              className="flex items-start gap-3 rounded-xl border border-white/[0.05] bg-white/[0.02] px-4 py-3"
+                              className="flex items-start gap-3 rounded-md border border-line bg-surface px-4 py-3"
                             >
-                              <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-white/30" />
-                              <p className="text-xs text-[#666] leading-relaxed">{s}</p>
+                              <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-success" />
+                              <p className="text-xs text-fg-2 leading-relaxed">{s}</p>
                             </motion.div>
                           ))}
                         </div>
@@ -668,12 +648,12 @@ export function QuizReportModal({ open, onClose, data, mintContext, onRetry }: P
 
                     {/* Next topic recommendation */}
                     {!aiLoading && !aiError && (
-                      <div className="rounded-xl border border-white/[0.05] bg-white/[0.02] px-5 py-4">
-                        <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#444]">Study next</p>
-                        <p className="mt-1.5 text-base font-bold text-white">
+                      <div className="rounded-md border border-line bg-surface px-5 py-4">
+                        <p className="text-xs font-medium text-fg-3">Study next</p>
+                        <p className="mt-1.5 text-base font-semibold text-fg">
                           {aiAnalysis?.nextTopic ?? nextTopic}
                         </p>
-                        <p className="mt-1 text-xs text-[#555]">
+                        <p className="mt-1 text-xs text-fg-3">
                           {wrongQuestions.length > 0
                             ? `Master the ${wrongQuestions.length} missed concept${wrongQuestions.length !== 1 ? "s" : ""} above, then move forward.`
                             : "You've mastered this topic — move on to the next challenge."
@@ -688,7 +668,7 @@ export function QuizReportModal({ open, onClose, data, mintContext, onRetry }: P
             </div>
 
             {/* ── footer CTA ──────────────────────────────────────────────── */}
-            <div className="shrink-0 border-t border-white/[0.06] px-6 py-4 space-y-3">
+            <div className="shrink-0 border-t border-line px-6 py-4 space-y-3">
 
               {/* ── Mint success banner ── */}
               <AnimatePresence>
@@ -697,13 +677,11 @@ export function QuizReportModal({ open, onClose, data, mintContext, onRetry }: P
                     href={mintContext.mintSuccess.explorerUrl}
                     target="_blank" rel="noopener noreferrer"
                     initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-                    className="flex items-center gap-3 rounded-xl border border-emerald-500/25 bg-emerald-500/[0.07] px-4 py-3 text-xs text-emerald-400 transition hover:bg-emerald-500/10"
+                    className="flex items-center gap-3 rounded-md border border-success/25 bg-success-soft px-4 py-3 text-xs text-success transition-colors hover:border-success/40"
                   >
-                    <svg viewBox="0 0 20 20" fill="currentColor" className="h-4 w-4 shrink-0">
-                      <path fillRule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm3.857-9.809a.75.75 0 0 0-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 1 0-1.06 1.061l2.5 2.5a.75.75 0 0 0 1.137-.089l4-5.5Z" clipRule="evenodd"/>
-                    </svg>
-                    <span className="flex-1 font-semibold">NFT minted! View on Etherscan →</span>
-                    <span className="font-mono text-[10px] text-emerald-600/80">
+                    <CircleCheck className="size-4 shrink-0" strokeWidth={1.75} />
+                    <span className="flex-1 font-medium">NFT minted! View on Etherscan →</span>
+                    <span className="font-mono text-[11px] text-success">
                       {mintContext.mintSuccess.txHash.slice(0, 10)}…
                     </span>
                   </motion.a>
@@ -715,7 +693,7 @@ export function QuizReportModal({ open, onClose, data, mintContext, onRetry }: P
                 {mintContext?.mintErr && (
                   <motion.p
                     initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }}
-                    className="rounded-xl border border-red-500/20 bg-red-500/[0.06] px-4 py-2.5 text-xs text-red-400"
+                    className="rounded-md border border-danger/25 bg-danger-soft px-4 py-2.5 text-xs text-danger"
                   >
                     {mintContext.mintErr}
                   </motion.p>
@@ -724,10 +702,10 @@ export function QuizReportModal({ open, onClose, data, mintContext, onRetry }: P
 
               {/* ── wallet address pill (when connected, not yet minted) ── */}
               {mintContext && data.passed && !mintContext.mintSuccess && mintContext.walletAddress && (
-                <div className="flex items-center gap-2 rounded-xl border border-white/[0.07] bg-white/[0.03] px-3.5 py-2.5">
-                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400" />
-                  <span className="min-w-0 flex-1 truncate font-mono text-xs text-white/50">{mintContext.walletAddress}</span>
-                  <span className="shrink-0 rounded-full border border-white/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-white/30">Sepolia</span>
+                <div className="flex items-center gap-2 rounded-md border border-line bg-raised px-3.5 py-2.5">
+                  <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-success" />
+                  <span className="min-w-0 flex-1 truncate font-mono text-xs text-fg-2">{mintContext.walletAddress}</span>
+                  <span className="chip shrink-0">Sepolia</span>
                 </div>
               )}
 
@@ -737,18 +715,14 @@ export function QuizReportModal({ open, onClose, data, mintContext, onRetry }: P
                   mintContext.walletAddress ? (
                     /* wallet connected → mint button */
                     <motion.button
-                      whileTap={{ scale: 0.97 }}
+
                       onClick={mintContext.doMint}
                       disabled={mintContext.minting}
-                      className="relative h-11 flex-1 overflow-hidden rounded-xl text-sm font-bold text-black transition disabled:opacity-50"
-                      style={{ background: "white" }}
+                      className="btn btn-primary btn-lg flex-1"
                     >
                       {mintContext.minting ? (
                         <span className="flex items-center justify-center gap-2">
-                          <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none">
-                            <circle cx="12" cy="12" r="10" stroke="black" strokeOpacity="0.2" strokeWidth="3"/>
-                            <path d="M12 2a10 10 0 0 1 10 10" stroke="black" strokeWidth="3" strokeLinecap="round"/>
-                          </svg>
+                          <Loader2 className="size-4 animate-spin" strokeWidth={1.75} />
                           Minting on Sepolia…
                         </span>
                       ) : (
@@ -758,10 +732,10 @@ export function QuizReportModal({ open, onClose, data, mintContext, onRetry }: P
                   ) : (
                     /* no wallet → connect button */
                     <motion.button
-                      whileTap={{ scale: 0.97 }}
+
                       onClick={mintContext.connectWallet}
                       disabled={mintContext.connecting || !mintContext.hasWalletExtension}
-                      className="h-11 flex-1 rounded-xl border border-white/10 bg-white/[0.04] text-sm font-bold text-white transition hover:bg-white/[0.08] disabled:opacity-40"
+                      className="btn btn-primary btn-lg flex-1"
                     >
                       {mintContext.connecting
                         ? "Connecting…"
@@ -776,27 +750,27 @@ export function QuizReportModal({ open, onClose, data, mintContext, onRetry }: P
                 {mintContext?.mintSuccess ? (
                   <button
                     onClick={onClose}
-                    className="h-11 flex-1 rounded-xl bg-white text-sm font-bold text-black transition hover:bg-white/90"
+                    className="btn btn-primary btn-lg flex-1"
                   >
-                    Done ✓
+                    Done
                   </button>
                 ) : (
                   <>
                     <button
                       onClick={onClose}
                       className={[
-                        "h-11 rounded-xl border border-white/[0.08] text-sm font-semibold text-[#666] transition hover:border-white/20 hover:text-white",
+                        "btn btn-secondary btn-lg",
                         data.passed && mintContext ? "px-5" : "flex-1",
                       ].join(" ")}
                     >
-                      {data.passed && mintContext ? "Close" : "Close Report"}
+                      {data.passed && mintContext ? "Close" : "Close report"}
                     </button>
                     {!data.passed && onRetry && (
                       <motion.button
-                        whileTap={{ scale: 0.97 }} onClick={() => { onClose(); onRetry(); }}
-                        className="h-11 flex-1 rounded-xl bg-white/[0.06] border border-white/10 text-sm font-bold text-white transition hover:bg-white/10"
+ onClick={() => { onClose(); onRetry(); }}
+                        className="btn btn-primary btn-lg flex-1"
                       >
-                        Retry Quiz
+                        Retry quiz
                       </motion.button>
                     )}
                   </>

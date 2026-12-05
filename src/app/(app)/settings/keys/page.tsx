@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { SettingsTabs } from '@/components/settings/SettingsTabs';
+import { ArrowUpRight, CircleAlert, CircleCheck, Info, Lock } from 'lucide-react';
 
 export default function ApiKeysSettingsPage() {
   const [openRouterKey, setOpenRouterKey] = useState('');
@@ -133,8 +134,8 @@ export default function ApiKeysSettingsPage() {
 
   if (loading) {
     return (
-      <div className="p-8 max-w-4xl mx-auto flex items-center justify-center min-h-[300px]">
-        <div className="w-8 h-8 rounded-full border-3 border-gray-200 border-t-[#6c63ff] animate-spin" />
+      <div className="mx-auto flex min-h-[300px] max-w-3xl items-center justify-center p-8">
+        <div className="spinner" />
       </div>
     );
   }
@@ -142,190 +143,179 @@ export default function ApiKeysSettingsPage() {
   const isUsingCustom = hasExistingOpenRouter || hasExistingGemini;
 
   return (
-    <div className="p-8 max-w-4xl mx-auto space-y-6">
+    <div className="mx-auto max-w-3xl px-6 py-8">
       <SettingsTabs />
 
-      <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
-        <h1 className="text-2xl font-bold text-gray-900">AI &amp; API Keys</h1>
-        <p className="text-sm text-gray-500 mt-1">
+      <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="mb-8">
+        <h1 className="text-[22px] font-semibold tracking-tight text-fg">AI &amp; API Keys</h1>
+        <p className="mt-1 text-sm text-fg-2">
           Provide your own OpenRouter or Google Gemini API key to avoid shared AI credit exhaustion.
         </p>
       </motion.div>
 
-      {/* Status Card */}
-      <motion.div
-        initial={{ opacity: 0, y: 10 }}
-        animate={{ opacity: 1, y: 0 }}
+      {/* Routing status row */}
+      <motion.section
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
         transition={{ delay: 0.05 }}
-        className="rounded-2xl p-5 border shadow-sm bg-white flex items-center justify-between gap-4"
-        style={{ borderColor: isUsingCustom ? '#bbf7d0' : '#e0d9ff' }}
+        className="flex flex-wrap items-center justify-between gap-4 border-y border-line py-5"
       >
-        <div className="flex items-center gap-3">
-          <div
-            className="w-10 h-10 rounded-xl flex items-center justify-center text-xl shrink-0"
-            style={{ background: isUsingCustom ? '#f0fdf4' : '#f5f3ff' }}
-          >
-            {isUsingCustom ? '✨' : '⚡'}
+        <div className="max-w-lg">
+          <div className="flex items-center gap-2">
+            <p className="text-sm font-medium text-fg">AI engine routing</p>
+            <span className={`chip ${isUsingCustom ? 'chip-success' : ''}`}>
+              {isUsingCustom ? 'Custom keys' : 'Shared quota'}
+            </span>
           </div>
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">AI Engine Routing</p>
-            <p className="text-base font-bold text-gray-900">
-              {isUsingCustom ? 'Using Your Custom API Keys' : 'Using Shared System AI Quota'}
-            </p>
-            <p className="text-xs text-gray-500 mt-0.5">
-              {isUsingCustom
-                ? 'Your requests are authenticated with your own provider credits directly.'
-                : 'Free tier shared pool. If requests fail due to credit exhaustion, add your own keys below.'}
-            </p>
-          </div>
+          <p className="mt-1 text-[13px] text-fg-2">
+            {isUsingCustom ? 'Using Your Custom API Keys' : 'Using Shared System AI Quota'}
+            {' — '}
+            {isUsingCustom
+              ? 'Your requests are authenticated with your own provider credits directly.'
+              : 'Free tier shared pool. If requests fail due to credit exhaustion, add your own keys below.'}
+          </p>
         </div>
         {isUsingCustom && (
           <button
             onClick={handleClear}
             disabled={saving}
-            className="text-xs text-red-600 hover:text-red-700 font-medium px-3 py-1.5 rounded-lg border border-red-200 hover:bg-red-50 transition-colors"
+            className="btn btn-danger btn-sm"
           >
             Clear Custom Keys
           </button>
         )}
-      </motion.div>
+      </motion.section>
 
       {/* Status Alert Banner */}
       {statusMessage && (
         <div
-          className={`p-4 rounded-xl text-sm font-medium ${
+          role="status"
+          className={`mt-6 flex items-start gap-2.5 rounded-md border p-3 text-[13px] ${
             statusMessage.type === 'success'
-              ? 'bg-emerald-50 border border-emerald-200 text-emerald-800'
+              ? 'border-success/25 bg-success-soft text-success'
               : statusMessage.type === 'error'
-              ? 'bg-red-50 border border-red-200 text-red-800'
-              : 'bg-blue-50 border border-blue-200 text-blue-800'
+              ? 'border-danger/25 bg-danger-soft text-danger'
+              : 'border-line-strong bg-raised text-fg-2'
           }`}
         >
-          {statusMessage.text}
+          {statusMessage.type === 'success' ? <CircleCheck className="mt-px size-4 shrink-0" strokeWidth={1.75} />
+            : statusMessage.type === 'error' ? <CircleAlert className="mt-px size-4 shrink-0" strokeWidth={1.75} />
+            : <Info className="mt-px size-4 shrink-0" strokeWidth={1.75} />}
+          <span>{statusMessage.text.replace(/^[✓✗]\s*/, '')}</span>
         </div>
       )}
 
       {/* Form */}
-      <form onSubmit={handleSave} className="space-y-6">
-        {/* OpenRouter Card */}
+      <form onSubmit={handleSave}>
+        {/* OpenRouter row */}
         <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
           transition={{ delay: 0.1 }}
-          className="rounded-2xl p-6 border border-gray-200 bg-white shadow-sm space-y-4"
+          className="grid gap-4 border-b border-line py-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] md:gap-8"
         >
-          <div className="flex items-start justify-between">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-lg">🤖</span>
-                <h2 className="text-base font-bold text-gray-900">OpenRouter API Key</h2>
-                {hasExistingOpenRouter && (
-                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-mono font-medium">
-                    Active: {openRouterMasked}
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-gray-500 mt-1">
-                Gives access to Claude 3.5 Sonnet, DeepSeek V3/Flash, GPT-4o-mini, and top-tier models.
-              </p>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm font-medium text-fg">OpenRouter API Key</h2>
+              {hasExistingOpenRouter && (
+                <span className="chip chip-success font-mono">
+                  Active: {openRouterMasked}
+                </span>
+              )}
             </div>
+            <p className="mt-1 text-[13px] text-fg-3">
+              Gives access to Claude 3.5 Sonnet, DeepSeek V3/Flash, GPT-4o-mini, and top-tier models.
+            </p>
             <a
               href="https://openrouter.ai/keys"
               target="_blank"
               rel="noreferrer"
-              className="text-xs font-semibold text-[#6c63ff] hover:underline"
+              className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-accent-fg hover:underline"
             >
-              Get OpenRouter Key ↗
+              Get OpenRouter Key <ArrowUpRight className="size-3" strokeWidth={1.75} />
             </a>
           </div>
 
-          <div className="space-y-2">
-            <div className="flex gap-2">
-              <input
-                type="password"
-                placeholder={hasExistingOpenRouter ? '•••••••• (leave blank to keep current key)' : 'sk-or-v1-...'}
-                value={openRouterKey}
-                onChange={e => setOpenRouterKey(e.target.value)}
-                className="flex-1 rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm font-mono text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#6c63ff]"
-              />
-              {openRouterKey.trim() && (
-                <button
-                  type="button"
-                  onClick={() => handleTest('openrouter')}
-                  disabled={testingOr}
-                  className="px-4 py-2.5 rounded-xl text-xs font-semibold bg-gray-100 hover:bg-gray-200 text-gray-700 transition-colors shrink-0"
-                >
-                  {testingOr ? 'Testing...' : 'Test Key'}
-                </button>
-              )}
-            </div>
+          <div className="flex gap-2 self-start">
+            <input
+              type="password"
+              placeholder={hasExistingOpenRouter ? '•••••••• (leave blank to keep current key)' : 'sk-or-v1-...'}
+              value={openRouterKey}
+              onChange={e => setOpenRouterKey(e.target.value)}
+              className="input flex-1 font-mono"
+            />
+            {openRouterKey.trim() && (
+              <button
+                type="button"
+                onClick={() => handleTest('openrouter')}
+                disabled={testingOr}
+                className="btn btn-secondary h-9 shrink-0"
+              >
+                {testingOr ? 'Testing...' : 'Test Key'}
+              </button>
+            )}
           </div>
         </motion.div>
 
-        {/* Google Gemini Card */}
+        {/* Google Gemini row */}
         <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
           transition={{ delay: 0.15 }}
-          className="rounded-2xl p-6 border border-gray-200 bg-white shadow-sm space-y-4"
+          className="grid gap-4 border-b border-line py-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] md:gap-8"
         >
-          <div className="flex items-start justify-between">
-            <div>
-              <div className="flex items-center gap-2">
-                <span className="text-lg">⚡</span>
-                <h2 className="text-base font-bold text-gray-900">Google Gemini API Key</h2>
-                <span className="text-[11px] px-2 py-0.5 rounded-full bg-purple-100 text-[#6c63ff] font-medium">
-                  Free Tier Available
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm font-medium text-fg">Google Gemini API Key</h2>
+              <span className="chip">
+                Free Tier Available
+              </span>
+              {hasExistingGemini && (
+                <span className="chip chip-success font-mono">
+                  Active: {geminiMasked}
                 </span>
-                {hasExistingGemini && (
-                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-mono font-medium">
-                    Active: {geminiMasked}
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-gray-500 mt-1">
-                Direct access to Google Gemini 2.0 / 1.5 Flash. Fast, reliable, and completely free on Google AI Studio.
-              </p>
+              )}
             </div>
+            <p className="mt-1 text-[13px] text-fg-3">
+              Direct access to Google Gemini 2.0 / 1.5 Flash. Fast, reliable, and completely free on Google AI Studio.
+            </p>
             <a
               href="https://aistudio.google.com/app/apikey"
               target="_blank"
               rel="noreferrer"
-              className="text-xs font-semibold text-[#6c63ff] hover:underline"
+              className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-accent-fg hover:underline"
             >
-              Get Free Gemini Key ↗
+              Get Free Gemini Key <ArrowUpRight className="size-3" strokeWidth={1.75} />
             </a>
           </div>
 
-          <div className="space-y-2">
-            <div className="flex gap-2">
-              <input
-                type="password"
-                placeholder={hasExistingGemini ? '•••••••• (leave blank to keep current key)' : 'AIzaSy...'}
-                value={geminiKey}
-                onChange={e => setGeminiKey(e.target.value)}
-                className="flex-1 rounded-xl border border-gray-300 px-3.5 py-2.5 text-sm font-mono text-gray-900 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#6c63ff]"
-              />
-              {geminiKey.trim() && (
-                <button
-                  type="button"
-                  onClick={() => handleTest('gemini')}
-                  disabled={testingGemini}
-                  className="px-4 py-2.5 rounded-xl text-xs font-semibold bg-gray-100 hover:bg-gray-200 text-gray-700 transition-colors shrink-0"
-                >
-                  {testingGemini ? 'Testing...' : 'Test Key'}
-                </button>
-              )}
-            </div>
+          <div className="flex gap-2 self-start">
+            <input
+              type="password"
+              placeholder={hasExistingGemini ? '•••••••• (leave blank to keep current key)' : 'AIzaSy...'}
+              value={geminiKey}
+              onChange={e => setGeminiKey(e.target.value)}
+              className="input flex-1 font-mono"
+            />
+            {geminiKey.trim() && (
+              <button
+                type="button"
+                onClick={() => handleTest('gemini')}
+                disabled={testingGemini}
+                className="btn btn-secondary h-9 shrink-0"
+              >
+                {testingGemini ? 'Testing...' : 'Test Key'}
+              </button>
+            )}
           </div>
         </motion.div>
 
         {/* Action button */}
-        <div className="flex justify-end pt-2">
+        <div className="flex justify-end pt-6">
           <button
             type="submit"
             disabled={saving}
-            className="px-6 py-2.5 rounded-xl text-sm font-bold bg-[#6c63ff] text-white hover:bg-[#5b52e0] transition-colors shadow-sm disabled:opacity-50"
+            className="btn btn-primary"
           >
             {saving ? 'Saving...' : 'Save API Keys'}
           </button>
@@ -333,11 +323,14 @@ export default function ApiKeysSettingsPage() {
       </form>
 
       {/* Info Callout */}
-      <div className="rounded-2xl p-5 bg-gray-50 border border-gray-200 text-xs text-gray-600 space-y-2">
-        <p className="font-semibold text-gray-800">🔒 Security &amp; Privacy</p>
-        <p>
-          Your keys are securely stored in your personal browser session cookies and are only sent to authenticate your AI requests (such as mind map generation, AI tutoring, and quiz creation).
-        </p>
+      <div className="mt-10 flex gap-3 rounded-lg border border-line bg-surface p-4 text-[13px] text-fg-2">
+        <Lock className="mt-0.5 size-4 shrink-0 text-fg-3" strokeWidth={1.75} />
+        <div className="space-y-1">
+          <p className="font-medium text-fg">Security &amp; Privacy</p>
+          <p>
+            Your keys are securely stored in your personal browser session cookies and are only sent to authenticate your AI requests (such as mind map generation, AI tutoring, and quiz creation).
+          </p>
+        </div>
       </div>
     </div>
   );

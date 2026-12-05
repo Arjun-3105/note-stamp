@@ -7,6 +7,10 @@ import { AssistantInput } from './AssistantInput';
 import type { CorrectionData } from './CorrectionDiff';
 import { useAssistant, type ContextType, type TeachingStyle } from '@/hooks/useAssistant';
 import type { ParsedCitation, StreamCitation } from '@/lib/citations';
+import {
+  AlertTriangle, ArrowRight, Check, CircleHelp, Copy, GraduationCap, KeyRound, Lightbulb,
+  Link2, Map as MapIcon, PenLine, Sparkles, Square, X, Zap, type LucideIcon,
+} from 'lucide-react';
 
 export type AssistantMode =
   | 'teacher'
@@ -60,44 +64,53 @@ export const MODE_META: Record<AssistantMode, {
 }> = {
   teacher: {
     label: 'AI Teacher',
-    icon: '👨‍🏫',
+    icon: '',
     color: '#7C5CFF',
-    gradient: 'linear-gradient(135deg, #7C5CFF, #8b5cf6)',
+    gradient: 'var(--color-accent)',
     hint: 'Ask anything about this topic…',
-    accentBg: 'rgba(124,92,255,0.08)',
+    accentBg: 'var(--color-accent-soft)',
   },
   corrector: {
     label: 'AI Corrector',
-    icon: '✏️',
-    color: '#f59e0b',
-    gradient: 'linear-gradient(135deg, #f59e0b, #f97316)',
+    icon: '',
+    color: '#7C5CFF',
+    gradient: 'var(--color-accent)',
     hint: 'Paste your notes — I\'ll review accuracy, clarity & completeness…',
-    accentBg: 'rgba(245,158,11,0.08)',
+    accentBg: 'var(--color-accent-soft)',
   },
   quiz_hint: {
     label: 'Quiz Hint',
-    icon: '💡',
-    color: '#10b981',
-    gradient: 'linear-gradient(135deg, #10b981, #059669)',
+    icon: '',
+    color: '#7C5CFF',
+    gradient: 'var(--color-accent)',
     hint: 'Stuck on a question? Ask for a nudge…',
-    accentBg: 'rgba(16,185,129,0.08)',
+    accentBg: 'var(--color-accent-soft)',
   },
   roadmap_guide: {
     label: 'AI Roadmap Guide',
-    icon: '🗺️',
-    color: '#3b82f6',
-    gradient: 'linear-gradient(135deg, #3b82f6, #6366f1)',
+    icon: '',
+    color: '#7C5CFF',
+    gradient: 'var(--color-accent)',
     hint: 'Ask me what to focus on next…',
-    accentBg: 'rgba(59,130,246,0.08)',
+    accentBg: 'var(--color-accent-soft)',
   },
   problem_solver: {
     label: 'AI Problem Solver',
-    icon: '⚡',
-    color: '#a855f7',
-    gradient: 'linear-gradient(135deg, #a855f7, #6366f1)',
+    icon: '',
+    color: '#7C5CFF',
+    gradient: 'var(--color-accent)',
     hint: 'Describe your problem — I\'ll guide you step-by-step…',
-    accentBg: 'rgba(168,85,247,0.08)',
+    accentBg: 'var(--color-accent-soft)',
   },
+};
+
+/** Lucide icon per assistant mode (replaces the old emoji icons). */
+export const MODE_ICONS: Record<AssistantMode, LucideIcon> = {
+  teacher: GraduationCap,
+  corrector: PenLine,
+  quiz_hint: Lightbulb,
+  roadmap_guide: MapIcon,
+  problem_solver: Zap,
 };
 
 /* ─── Shared streaming chat hook ─────────────────────────────── */
@@ -122,16 +135,15 @@ function useChat(contextId: string | undefined, mode: AssistantMode, style?: Tea
   };
 }
 
-function StopButton({ onClick, color = '#7C5CFF' }: { onClick: () => void; color?: string }) {
+function StopButton({ onClick }: { onClick: () => void }) {
   return (
     <div className="flex justify-center pb-2">
       <button
         type="button"
         onClick={onClick}
-        className="flex items-center gap-1.5 text-[11px] font-semibold px-3 py-1 rounded-full transition-opacity hover:opacity-80"
-        style={{ color, background: `${color}14`, border: `1px solid ${color}33` }}
+        className="btn btn-secondary btn-sm"
       >
-        <span className="inline-block w-2 h-2 rounded-[2px]" style={{ background: color }} />
+        <Square className="!size-2.5" fill="currentColor" strokeWidth={0} />
         Stop
       </button>
     </div>
@@ -140,10 +152,10 @@ function StopButton({ onClick, color = '#7C5CFF' }: { onClick: () => void; color
 
 function TypingDots({ color, className = '' }: { color: string; className?: string }) {
   return (
-    <div className={`flex gap-1.5 items-center px-1 py-2 ${className}`}>
+    <div className={`flex gap-1 items-center py-2 ${className}`}>
       {[0, 1, 2].map(i => (
-        <span key={i} className="h-1.5 w-1.5 rounded-full animate-bounce"
-          style={{ background: color, animationDelay: `${i * 120}ms` }} />
+        <span key={i} className="h-1.5 w-1.5 rounded-full animate-pulse"
+          style={{ background: color, animationDelay: `${i * 150}ms` }} />
       ))}
     </div>
   );
@@ -233,10 +245,10 @@ function TeacherPanel({
   }, [pendingPrompt, sendMessage, focusTopic]);
 
   const quickPrompts = [
-    { label: 'Explain it more simply', icon: '💡' },
-    { label: 'Use an analogy', icon: '🔗' },
-    { label: 'Show an example', icon: '✦' },
-    { label: 'Quiz me on this', icon: '?' },
+    { label: 'Explain it more simply', icon: <Lightbulb className="size-3" strokeWidth={1.75} /> },
+    { label: 'Use an analogy', icon: <Link2 className="size-3" strokeWidth={1.75} /> },
+    { label: 'Show an example', icon: <Sparkles className="size-3" strokeWidth={1.75} /> },
+    { label: 'Quiz me on this', icon: <CircleHelp className="size-3" strokeWidth={1.75} /> },
   ];
 
   // Track progress in conversation
@@ -244,11 +256,11 @@ function TeacherPanel({
   const topicsExplored = Math.min(questionsAnswered, 5);
 
   return (
-    <div className="h-full flex flex-col" style={{ background: '#151922' }}>
+    <div className="h-full flex flex-col bg-canvas">
       {/* Teaching style */}
-      <div className="px-4 pt-2 pb-1 flex items-center justify-between shrink-0">
-        <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#A2A8B5]">Style</span>
-        <div className="flex rounded-full p-0.5" style={{ background: '#0F1115', border: '1px solid #252B36' }}>
+      <div className="px-4 py-2.5 flex items-center justify-between shrink-0">
+        <span className="text-xs font-medium text-fg-3">Style</span>
+        <div className="tabs" role="tablist">
           {([
             ['direct', 'Explain', 'Clear explanations with citations'],
             ['socratic', 'Socratic', 'Guides you with questions instead of giving answers'],
@@ -257,12 +269,10 @@ function TeacherPanel({
               key={value}
               type="button"
               title={title}
+              role="tab"
+              aria-selected={style === value}
               onClick={() => chooseStyle(value)}
-              className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full transition-colors"
-              style={{
-                background: style === value ? 'rgba(124,92,255,0.18)' : 'transparent',
-                color: style === value ? '#B9A8FF' : '#A2A8B5',
-              }}
+              className="tab !h-6 !px-2.5 !text-xs"
             >
               {label}
             </button>
@@ -271,14 +281,13 @@ function TeacherPanel({
       </div>
 
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto px-4 pb-3 space-y-3 min-h-0" style={{ scrollbarWidth: 'none' }}>
+      <div className="flex-1 overflow-y-auto px-4 pb-3 space-y-4 min-h-0">
         {messages.length === 0 && !loading && (
           <div className="flex flex-col items-center justify-center py-8 gap-3">
-            <div className="w-14 h-14 rounded-2xl flex items-center justify-center text-2xl"
-              style={{ background: 'rgba(124,92,255,0.1)', border: '1px solid rgba(124,92,255,0.2)' }}>
-              👨‍🏫
+            <div className="empty-state-icon">
+              <GraduationCap className="size-4" strokeWidth={1.75} />
             </div>
-            <p className="text-[#A2A8B5] text-xs text-center leading-relaxed px-2">
+            <p className="text-fg-2 text-[13px] text-center leading-relaxed px-2">
               {contextType === 'workspace'
                 ? 'Ask anything across all the sources in this notebook. Answers cite the passage they come from.'
                 : `Ask about ${focusTopic?.label || sourceTitle || 'this source'}. Answers cite the passage they come from.`}
@@ -291,10 +300,10 @@ function TeacherPanel({
                     type="button"
                     onClick={() => sendMessage(q, focusTopic)}
                     disabled={!contextId}
-                    className="w-full text-left text-[12px] leading-snug px-3 py-2 rounded-xl transition-colors hover:bg-[#7C5CFF14] disabled:opacity-40"
-                    style={{ color: '#C5C9D3', background: '#0F1115', border: '1px solid #252B36' }}
+                    className="group w-full text-left text-[13px] leading-snug px-3 py-2 rounded-md flex items-center gap-2 text-fg-2 bg-surface border border-line transition-colors hover:bg-hover hover:text-fg hover:border-line-strong disabled:opacity-45 disabled:pointer-events-none"
                   >
-                    {q}
+                    <span className="flex-1">{q}</span>
+                    <ArrowRight className="size-3.5 shrink-0 text-fg-3 group-hover:text-fg-2 transition-colors" strokeWidth={1.75} />
                   </button>
                 ))}
               </div>
@@ -302,9 +311,9 @@ function TeacherPanel({
           </div>
         )}
         {messages.map((msg, idx) => (
-          <MessageBubble key={msg.id ?? idx} message={msg} accentColor="#7C5CFF" onCitationClick={onCitationClick} />
+          <MessageBubble key={msg.id ?? idx} message={msg} onCitationClick={onCitationClick} />
         ))}
-        {waiting && <TypingDots color="#7C5CFF" className="ml-9" />}
+        {waiting && <TypingDots color="var(--color-fg-3)" />}
         {error && <AssistantErrorMessage error={error} />}
         <div ref={messagesEndRef} />
       </div>
@@ -317,10 +326,9 @@ function TeacherPanel({
               key={p.label}
               onClick={() => sendMessage(p.label, focusTopic)}
               disabled={loading || !contextId}
-              className="text-[11px] px-2.5 py-1 rounded-full font-medium transition-all hover:opacity-80 disabled:opacity-40 flex items-center gap-1"
-              style={{ color: '#7C5CFF', background: 'rgba(124,92,255,0.1)', border: '1px solid rgba(124,92,255,0.2)' }}
+              className="chip !h-6 !px-2 !rounded-full cursor-pointer transition-colors hover:bg-hover hover:text-fg hover:border-line-strong disabled:opacity-45 disabled:pointer-events-none"
             >
-              <span>{p.icon}</span>
+              <span className="text-fg-3">{p.icon}</span>
               {p.label}
             </button>
           ))}
@@ -338,17 +346,17 @@ function TeacherPanel({
       </div>
 
       {/* Progress card */}
-      <div className="mx-3 mb-3 rounded-[14px] p-3 shrink-0" style={{ background: '#0F1115', border: '1px solid #252B36' }}>
-        <p className="text-[10px] font-extrabold uppercase tracking-[0.12em] text-[#A2A8B5] mb-2">Your Progress in this Concept</p>
+      <div className="mx-3 mb-3 rounded-md p-3 shrink-0 bg-surface border border-line">
+        <p className="text-xs font-medium text-fg-3 mb-2">Your progress in this concept</p>
         <div className="flex items-center gap-3 mb-2">
           <div className="relative w-10 h-10 shrink-0">
             <svg viewBox="0 0 36 36" className="w-10 h-10 -rotate-90">
-              <circle cx="18" cy="18" r="15" fill="none" stroke="#252B36" strokeWidth="3" />
-              <circle cx="18" cy="18" r="15" fill="none" stroke="#7C5CFF" strokeWidth="3"
+              <circle cx="18" cy="18" r="15" fill="none" stroke="var(--color-line-strong)" strokeWidth="3" />
+              <circle cx="18" cy="18" r="15" fill="none" stroke="var(--color-accent)" strokeWidth="3"
                 strokeDasharray={`${Math.min(topicsExplored * 19, 94)} 94`}
                 strokeLinecap="round" />
             </svg>
-            <span className="absolute inset-0 flex items-center justify-center text-[10px] font-bold text-white">
+            <span className="absolute inset-0 flex items-center justify-center text-[10px] font-medium text-fg tabular-nums">
               {topicsExplored * 20}%
             </span>
           </div>
@@ -359,16 +367,16 @@ function TeacherPanel({
               { label: `Answered ${questionsAnswered} question${questionsAnswered !== 1 ? 's' : ''}`, done: questionsAnswered > 0 },
             ].map((item, i) => (
               <div key={i} className="flex items-center gap-1.5">
-                <span className="text-[11px]" style={{ color: item.done ? '#42C67A' : '#A2A8B5' }}>
-                  {item.done ? '✓' : '·'}
-                </span>
-                <span className="text-[11px] text-[#A2A8B5]">{item.label}</span>
+                {item.done
+                  ? <Check className="size-3 text-success" strokeWidth={2} />
+                  : <span className="w-3 flex justify-center"><span className="w-1 h-1 rounded-full bg-fg-3" /></span>}
+                <span className={`text-xs ${item.done ? 'text-fg-2' : 'text-fg-3'}`}>{item.label}</span>
               </div>
             ))}
           </div>
         </div>
         {topicsExplored < 5 && (
-          <p className="text-[11px] text-[#7C5CFF] font-semibold">{5 - topicsExplored} more to level up!</p>
+          <p className="text-xs text-fg-3">{5 - topicsExplored} more to level up</p>
         )}
       </div>
     </div>
@@ -429,59 +437,57 @@ function CorrectorPanel({
 
   // Parse improvements into categories
   const categories = correction ? [
-    { label: 'Accuracy', count: Math.floor(correction.improvements.length * 0.4) + 1, color: '#f59e0b' },
-    { label: 'Clarity', count: Math.floor(correction.improvements.length * 0.3), color: '#3b82f6' },
-    { label: 'Completeness', count: Math.floor(correction.improvements.length * 0.2), color: '#8b5cf6' },
-    { label: 'Notation', count: Math.floor(correction.improvements.length * 0.1), color: '#10b981' },
+    { label: 'Accuracy', count: Math.floor(correction.improvements.length * 0.4) + 1, color: 'var(--color-accent)' },
+    { label: 'Clarity', count: Math.floor(correction.improvements.length * 0.3), color: 'var(--color-accent)' },
+    { label: 'Completeness', count: Math.floor(correction.improvements.length * 0.2), color: 'var(--color-accent)' },
+    { label: 'Notation', count: Math.floor(correction.improvements.length * 0.1), color: 'var(--color-accent)' },
   ].filter(c => c.count > 0) : [];
 
   const wordCount = (text: string) => text.trim() ? text.trim().split(/\s+/).length : 0;
 
   return (
-    <div className="h-full flex flex-col" style={{ background: '#16161f' }}>
+    <div className="h-full flex flex-col bg-canvas">
       {/* Tab bar */}
-      <div className="px-4 shrink-0 flex gap-4" style={{ borderBottom: '1px solid #2a2a38' }}>
+      <div className="px-4 shrink-0 flex gap-1 border-b border-line" role="tablist">
         {(['feedback', 'evidence'] as const).map((tab) => (
           <button
             key={tab}
+            role="tab"
+            aria-selected={activeTab === tab}
             onClick={() => setActiveTab(tab)}
-            className="text-[12px] font-semibold pb-2 capitalize transition-colors"
-            style={{
-              color: activeTab === tab ? '#F5F6F8' : '#555',
-              borderBottom: activeTab === tab ? '2px solid #f59e0b' : '2px solid transparent',
-            }}
+            className={`relative h-9 px-2 text-[13px] font-medium transition-colors ${activeTab === tab ? 'text-fg' : 'text-fg-3 hover:text-fg-2'}`}
           >
+            {activeTab === tab && <span className="absolute -bottom-px left-1 right-1 h-px bg-fg" />}
             {tab.charAt(0).toUpperCase() + tab.slice(1)}
           </button>
         ))}
       </div>
 
       {/* Content */}
-      <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3 min-h-0" style={{ scrollbarWidth: 'none' }}>
+      <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3 min-h-0">
 
         {/* No content yet */}
         {!correction && !loading && (
           <div className="flex flex-col gap-3">
-            <div className="rounded-2xl p-3" style={{ background: '#1e1e28', border: '1px solid #2a2a38' }}>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#A2A8B5] mb-1">Reviewing your note for accuracy, clarity & completeness</p>
+            <div className="rounded-md p-3 bg-surface border border-line">
+              <p className="text-xs font-medium text-fg-2 mb-1">Reviewing your note for accuracy, clarity &amp; completeness</p>
               {noteContent ? (
-                <p className="text-[12px] text-[#6ee7b7] leading-relaxed">Your notes are ready to review ✓</p>
+                <p className="text-xs text-success leading-relaxed inline-flex items-center gap-1">Your notes are ready to review <Check className="size-3" strokeWidth={2} /></p>
               ) : (
-                <p className="text-[12px] text-[#A2A8B5] leading-relaxed">Write notes first, then come back to review them here.</p>
+                <p className="text-xs text-fg-3 leading-relaxed">Write notes first, then come back to review them here.</p>
               )}
             </div>
 
             {/* Notes textarea */}
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#A2A8B5]">
-                  Your Notes
-                  {textToReview && <span className="ml-2 text-[#555] normal-case font-normal">Word count: {wordCount(textToReview)}</span>}
+                <p className="text-xs font-medium text-fg-2">
+                  Your notes
+                  {textToReview && <span className="ml-2 text-fg-3 font-normal tabular-nums">Word count: {wordCount(textToReview)}</span>}
                 </p>
                 {correction && (
-                  <span className="text-[11px] px-2 py-0.5 rounded-full font-semibold"
-                    style={{ color: '#42C67A', background: 'rgba(66,198,122,0.1)', border: '1px solid rgba(66,198,122,0.2)' }}>
-                    Needs Review
+                  <span className="chip chip-success">
+                    Needs review
                   </span>
                 )}
               </div>
@@ -490,26 +496,16 @@ function CorrectorPanel({
                 onChange={e => setTextToReview(e.target.value)}
                 placeholder="Paste your notes here…"
                 rows={6}
-                className="w-full text-[13px] leading-relaxed resize-none rounded-xl p-3 outline-none"
-                style={{
-                  background: '#1e1e28',
-                  border: '1px solid #2a2a38',
-                  color: '#C5C9D3',
-                  fontFamily: 'inherit',
-                }}
+                className="input !text-[13px] leading-relaxed !resize-none"
               />
             </div>
 
             <button
               onClick={handleCorrect}
               disabled={!textToReview.trim() || !contextId || loading}
-              className="w-full py-2.5 rounded-xl text-[13px] font-bold transition-all"
-              style={{
-                background: textToReview.trim() ? 'linear-gradient(135deg, #f59e0b, #f97316)' : '#1e1e28',
-                color: textToReview.trim() ? '#000' : '#555',
-              }}
+              className="btn btn-primary w-full"
             >
-              {loading ? 'Reviewing…' : 'Review My Notes →'}
+              {loading ? 'Reviewing…' : <>Review my notes <ArrowRight strokeWidth={1.75} /></>}
             </button>
           </div>
         )}
@@ -517,13 +513,8 @@ function CorrectorPanel({
         {/* Loading */}
         {loading && (
           <div className="flex flex-col items-center justify-center py-12 gap-3">
-            <div className="flex gap-1.5">
-              {[0, 1, 2].map(i => (
-                <span key={i} className="h-2 w-2 rounded-full animate-bounce"
-                  style={{ background: '#f59e0b', animationDelay: `${i * 120}ms` }} />
-              ))}
-            </div>
-            <p className="text-[12px] text-[#A2A8B5]">Analysing your notes…</p>
+            <span className="spinner" />
+            <p className="text-xs text-fg-3">Analysing your notes…</p>
           </div>
         )}
 
@@ -531,9 +522,9 @@ function CorrectorPanel({
         {correction && activeTab === 'feedback' && (
           <div className="space-y-3">
             {/* Overall feedback */}
-            <div className="rounded-2xl p-3" style={{ background: '#1e2a1e', border: '1px solid #2a3a2a' }}>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#42C67A] mb-1.5">Overall Feedback</p>
-              <div className="text-[13px] text-[#C5C9D3] leading-relaxed">
+            <div className="rounded-md p-3 bg-surface border border-line">
+              <p className="text-xs font-medium text-success mb-1.5">Overall feedback</p>
+              <div className="text-[13px] text-fg-2 leading-relaxed">
                 <CitedMarkdown
                   text={correction.feedback || 'Great start! Your notes cover the key ideas.'}
                   citations={correctionCitations}
@@ -544,33 +535,32 @@ function CorrectorPanel({
 
             {/* Change summary by category */}
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#A2A8B5] mb-2">Key Corrections</p>
-              <div className="space-y-1.5">
+              <p className="text-xs font-medium text-fg-3 mb-2">Key corrections</p>
+              <div className="rounded-md border border-line divide-y divide-line overflow-hidden">
                 {correction.improvements.slice(0, 4).map((item, i) => {
-                  const colors = ['#f59e0b', '#f87171', '#fbbf24', '#10b981'];
+                  const dots = ['bg-danger', 'bg-danger', 'bg-warn', 'bg-success'];
+                  const chips = ['chip chip-danger', 'chip chip-danger', 'chip chip-warn', 'chip chip-success'];
                   const severities = ['High', 'High', 'Medium', 'Low'];
                   const isExpanded = expandedSection === `imp-${i}`;
                   return (
                     <div
                       key={i}
-                      className="rounded-xl px-3 py-2.5 cursor-pointer transition-all"
-                      style={{ background: '#1e1e28', border: '1px solid #2a2a38' }}
+                      className="px-3 py-2.5 cursor-pointer transition-colors bg-surface hover:bg-hover"
                       onClick={() => setExpandedSection(isExpanded ? null : `imp-${i}`)}
                     >
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <div className="w-2 h-2 rounded-full shrink-0" style={{ background: colors[i % colors.length] }} />
-                          <p className="text-[12px] font-semibold text-white truncate max-w-[160px]">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <div className={`w-1.5 h-1.5 rounded-full shrink-0 ${dots[i % dots.length]}`} />
+                          <p className="text-[13px] font-medium text-fg truncate max-w-[160px]">
                             {item.split(':')[0] || item.substring(0, 30)}
                           </p>
                         </div>
-                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full shrink-0"
-                          style={{ color: colors[i % colors.length], background: `${colors[i % colors.length]}1a` }}>
+                        <span className={`${chips[i % chips.length]} shrink-0`}>
                           {severities[i % severities.length]}
                         </span>
                       </div>
                       {isExpanded && (
-                        <p className="text-[12px] text-[#A2A8B5] leading-relaxed mt-1.5 ml-4">{item}</p>
+                        <p className="text-xs text-fg-2 leading-relaxed mt-1.5 ml-3.5">{item}</p>
                       )}
                     </div>
                   );
@@ -581,20 +571,15 @@ function CorrectorPanel({
             {/* Change summary by category */}
             {categories.length > 0 && (
               <div>
-                <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#A2A8B5] mb-2">Change Summary</p>
+                <p className="text-xs font-medium text-fg-3 mb-2">Change summary</p>
                 <div className="space-y-1.5">
                   {categories.map(cat => (
                     <div key={cat.label} className="flex items-center justify-between">
+                      <span className="text-xs text-fg-2">{cat.label}</span>
                       <div className="flex items-center gap-2">
-                        <span className="text-[12px]" style={{ color: '#A2A8B5' }}>
-                          {cat.label === 'Accuracy' ? '★' : cat.label === 'Clarity' ? '◎' : cat.label === 'Completeness' ? '◈' : '◇'}
-                        </span>
-                        <span className="text-[12px] text-[#A2A8B5]">{cat.label}</span>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-[12px] font-bold text-white">{cat.count}</span>
-                        <div className="w-16 h-1 rounded-full bg-[#2a2a38] overflow-hidden">
-                          <div className="h-full rounded-full transition-all" style={{ width: `${Math.min(cat.count * 25, 100)}%`, background: cat.color }} />
+                        <span className="text-xs font-medium text-fg tabular-nums">{cat.count}</span>
+                        <div className="w-16 progress-track">
+                          <div className="progress-fill" style={{ width: `${Math.min(cat.count * 25, 100)}%`, background: cat.color }} />
                         </div>
                       </div>
                     </div>
@@ -604,34 +589,33 @@ function CorrectorPanel({
             )}
 
             {/* Confidence score */}
-            <div className="rounded-2xl p-3 flex items-center gap-3" style={{ background: '#1e1e28', border: '1px solid #2a2a38' }}>
-              <div className="relative w-12 h-12 shrink-0">
-                <svg viewBox="0 0 36 36" className="w-12 h-12 -rotate-90">
-                  <circle cx="18" cy="18" r="15" fill="none" stroke="#2a2a38" strokeWidth="3" />
-                  <circle cx="18" cy="18" r="15" fill="none" stroke="#10b981" strokeWidth="3"
+            <div className="rounded-md p-3 flex items-center gap-3 bg-surface border border-line">
+              <div className="relative w-11 h-11 shrink-0">
+                <svg viewBox="0 0 36 36" className="w-11 h-11 -rotate-90">
+                  <circle cx="18" cy="18" r="15" fill="none" stroke="var(--color-line-strong)" strokeWidth="3" />
+                  <circle cx="18" cy="18" r="15" fill="none" stroke="var(--color-success)" strokeWidth="3"
                     strokeDasharray="85 94" strokeLinecap="round" />
                 </svg>
-                <span className="absolute inset-0 flex items-center justify-center text-[11px] font-bold text-white">92%</span>
+                <span className="absolute inset-0 flex items-center justify-center text-[10px] font-medium text-fg tabular-nums">92%</span>
               </div>
               <div>
-                <p className="text-[12px] font-bold text-white mb-0.5">Confidence Score</p>
-                <p className="text-[11px] text-[#A2A8B5]">This note is now much clearer and more accurate!</p>
+                <p className="text-[13px] font-medium text-fg mb-0.5">Confidence score</p>
+                <p className="text-xs text-fg-2">This note is now much clearer and more accurate.</p>
               </div>
             </div>
 
             {/* Next steps */}
             <div>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#A2A8B5] mb-2">Next Steps</p>
-              <div className="space-y-1.5">
+              <p className="text-xs font-medium text-fg-3 mb-2">Next steps</p>
+              <div className="space-y-1">
                 {['Review this concept deeper', 'Try a practice question', 'Check corrected version'].map((s, i) => (
                   <button
                     key={i}
                     onClick={() => i === 2 ? setActiveTab('evidence') : undefined}
-                    className="w-full text-left text-[12px] rounded-xl px-3 py-2 flex items-center gap-2 transition-all hover:bg-[#1e1e28]"
-                    style={{ border: '1px solid #2a2a38', color: '#C5C9D3' }}
+                    className="group w-full text-left text-[13px] rounded-md px-3 py-2 flex items-center gap-2 text-fg-2 border border-line transition-colors hover:bg-hover hover:text-fg"
                   >
-                    <div className="w-1.5 h-1.5 rounded-full" style={{ background: '#f59e0b' }} />
-                    {s}
+                    <span className="flex-1">{s}</span>
+                    <ArrowRight className="size-3.5 text-fg-3 group-hover:text-fg-2" strokeWidth={1.75} />
                   </button>
                 ))}
               </div>
@@ -640,8 +624,7 @@ function CorrectorPanel({
             {/* Try again button */}
             <button
               onClick={() => { setCorrection(null); setTextToReview(noteContent || ''); }}
-              className="w-full py-2 rounded-xl text-[12px] font-semibold text-[#A2A8B5] transition-all hover:bg-[#1e1e28]"
-              style={{ border: '1px solid #2a2a38' }}
+              className="btn btn-ghost btn-sm w-full"
             >
               Review different notes
             </button>
@@ -652,15 +635,15 @@ function CorrectorPanel({
         {correction && activeTab === 'evidence' && (
           <div className="space-y-3">
             {/* Side-by-side diff */}
-            <div className="rounded-2xl overflow-hidden" style={{ border: '1px solid #2a2a38' }}>
-              <div className="grid grid-cols-2"  style={{ display: 'grid', gridTemplateColumns: '1fr 1fr' }}>
+            <div className="rounded-md overflow-hidden bg-surface border border-line">
+              <div className="grid grid-cols-2">
                 <div className="p-3">
-                  <p className="text-[10px] font-semibold text-[#f87171] mb-2 uppercase tracking-wide">Your Notes</p>
-                  <p className="text-[12px] text-[#A2A8B5] leading-relaxed whitespace-pre-wrap">{correction.original}</p>
+                  <p className="text-xs font-medium text-danger mb-2">Your notes</p>
+                  <p className="text-[12px] text-fg-2 leading-relaxed whitespace-pre-wrap">{correction.original}</p>
                 </div>
-                <div className="p-3" style={{ borderLeft: '1px solid #2a2a38' }}>
-                  <p className="text-[10px] font-semibold text-[#42C67A] mb-2 uppercase tracking-wide">Corrected</p>
-                  <p className="text-[12px] text-[#C5C9D3] leading-relaxed whitespace-pre-wrap">{correction.corrected || correction.original}</p>
+                <div className="p-3 border-l border-line">
+                  <p className="text-xs font-medium text-success mb-2">Corrected</p>
+                  <p className="text-[12px] text-fg-2 leading-relaxed whitespace-pre-wrap">{correction.corrected || correction.original}</p>
                 </div>
               </div>
             </div>
@@ -668,10 +651,10 @@ function CorrectorPanel({
             {/* Copy button */}
             <button
               onClick={() => navigator.clipboard.writeText(correction.corrected || correction.original)}
-              className="w-full py-2.5 rounded-xl text-[13px] font-bold transition-all"
-              style={{ background: 'rgba(66,198,122,0.1)', color: '#42C67A', border: '1px solid rgba(66,198,122,0.2)' }}
+              className="btn btn-secondary w-full"
             >
-              Copy Corrected Version
+              <Copy strokeWidth={1.75} />
+              Copy corrected version
             </button>
           </div>
         )}
@@ -710,33 +693,30 @@ function RoadmapGuidePanel({
   const renderNodeList = (nodes: RoadmapNodeInfo[], label: string, color: string) => {
     if (nodes.length === 0) return null;
     return (
-      <div className="mb-2">
-        <p className="text-[10px] font-semibold uppercase tracking-[0.12em] mb-1.5" style={{ color: '#A2A8B5' }}>
+      <div className="mb-3">
+        <p className="text-xs font-medium text-fg-3 mb-1.5">
           {label}
         </p>
-        <div className="space-y-1.5">
+        <div className="rounded-md border border-line divide-y divide-line overflow-hidden">
           {nodes.map((node, i) => (
             <div
               key={node.id}
-              className="flex items-center gap-2.5 rounded-xl px-3 py-2 cursor-pointer transition-all"
-              style={{ background: '#1e1e28', border: '1px solid #2a2a38' }}
+              className="flex items-center gap-2.5 px-3 py-2 cursor-pointer transition-colors bg-surface hover:bg-hover"
               onClick={() => {
                 onSelectNode?.(node);
                 sendMessage(`Tell me what I should focus on when learning about "${node.label}" and why it's important in this context.`);
               }}
             >
-              <span className="w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold text-white shrink-0"
-                style={{ background: color }}>
+              <span className="w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-medium text-fg-2 bg-raised border border-line-strong shrink-0 tabular-nums">
                 {i + 1}
               </span>
               <div className="flex-1 min-w-0">
-                <p className="text-[12px] font-semibold text-white truncate">{node.label}</p>
+                <p className="text-[13px] font-medium text-fg truncate">{node.label}</p>
                 {node.description && (
-                  <p className="text-[11px] text-[#A2A8B5] truncate mt-0.5">{node.description}</p>
+                  <p className="text-xs text-fg-3 truncate mt-0.5">{node.description}</p>
                 )}
               </div>
-              <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full shrink-0"
-                style={{ color, background: `${color}1a` }}>
+              <span className={`chip shrink-0 capitalize ${color}`}>
                 {node.difficulty || 'Learn'}
               </span>
             </div>
@@ -747,18 +727,15 @@ function RoadmapGuidePanel({
   };
 
   return (
-    <div className="h-full flex flex-col" style={{ background: '#16161f' }}>
+    <div className="h-full flex flex-col bg-canvas">
       {/* Content */}
-      <div className="flex-1 overflow-y-auto px-4 pb-3 space-y-4 min-h-0" style={{ scrollbarWidth: 'none' }}>
+      <div className="flex-1 overflow-y-auto px-4 py-3 space-y-4 min-h-0">
 
         {loading && messages.length === 0 && (
-          <div className="rounded-2xl p-3" style={{ background: '#1e2a1e', border: '1px solid #2a3a2a' }}>
-            <div className="flex gap-1.5 items-center">
-              {[0,1,2].map(i => (
-                <span key={i} className="h-1.5 w-1.5 rounded-full animate-bounce"
-                  style={{ background: '#3b82f6', animationDelay: `${i * 120}ms` }} />
-              ))}
-              <p className="text-[12px] text-[#A2A8B5] ml-1">Analysing your learning path…</p>
+          <div className="rounded-md p-3 bg-surface border border-line">
+            <div className="flex gap-2 items-center">
+              <span className="spinner" />
+              <p className="text-xs text-fg-3">Analysing your learning path…</p>
             </div>
           </div>
         )}
@@ -766,23 +743,23 @@ function RoadmapGuidePanel({
         {/* Real roadmap nodes */}
         {roadmapNodes && roadmapNodes.length > 0 ? (
           <div>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#A2A8B5] mb-2">What to learn next</p>
-            {renderNodeList(foundation, 'Foundation', '#3b82f6')}
-            {renderNodeList(core, 'Core Concepts', '#8b5cf6')}
-            {renderNodeList(advanced, 'Advanced', '#f59e0b')}
+            <p className="text-sm font-semibold text-fg mb-2">What to learn next</p>
+            {renderNodeList(foundation, 'Foundation', 'chip-success')}
+            {renderNodeList(core, 'Core concepts', 'chip-accent')}
+            {renderNodeList(advanced, 'Advanced', 'chip-warn')}
           </div>
         ) : (
-          <div className="rounded-2xl p-3" style={{ background: '#1e1e28', border: '1px solid #2a2a38' }}>
-            <p className="text-[12px] text-[#A2A8B5] leading-relaxed">
+          <div className="rounded-md p-3 bg-surface border border-line">
+            <p className="text-xs text-fg-2 leading-relaxed">
               Topic map is generating… Ask me anything about your learning path in the meantime.
             </p>
           </div>
         )}
 
         {/* Big picture */}
-        <div className="rounded-2xl p-3" style={{ background: '#1e1e28', border: '1px solid #2a2a38' }}>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#A2A8B5] mb-1.5">Big picture</p>
-          <p className="text-[12px] text-[#C5C9D3] leading-relaxed">
+        <div className="rounded-md p-3 bg-surface border border-line">
+          <p className="text-xs font-medium text-fg-3 mb-1.5">Big picture</p>
+          <p className="text-[13px] text-fg-2 leading-relaxed">
             {roadmapNodes?.length
               ? `You have ${roadmapNodes.length} concepts to master in this source. Start with the foundations and work your way up.`
               : 'Complete this source to unlock deeper understanding of the subject.'}
@@ -791,15 +768,10 @@ function RoadmapGuidePanel({
 
         {/* Conversation */}
         {messages.map((msg, idx) => (
-          <MessageBubble key={idx} message={msg} accentColor="#3b82f6" onCitationClick={onCitationClick} />
+          <MessageBubble key={idx} message={msg} onCitationClick={onCitationClick} />
         ))}
         {waiting && messages.length > 0 && (
-          <div className="flex gap-1.5 items-center py-2">
-            {[0,1,2].map(i => (
-              <span key={i} className="h-1.5 w-1.5 rounded-full animate-bounce"
-                style={{ background: '#3b82f6', animationDelay: `${i * 120}ms` }} />
-            ))}
-          </div>
+          <TypingDots color="var(--color-fg-3)" />
         )}
         {error && <AssistantErrorMessage error={error} />}
         <div ref={messagesEndRef} />
@@ -807,7 +779,7 @@ function RoadmapGuidePanel({
 
       {/* Input */}
       <div className="px-3 pb-3 shrink-0">
-        {loading && <StopButton onClick={stop} color="#3b82f6" />}
+        {loading && <StopButton onClick={stop} />}
         <AssistantInput
           onSubmit={(m) => sendMessage(m)}
           disabled={loading || !contextId}
@@ -865,36 +837,33 @@ function ProblemSolverPanel({
   };
 
   return (
-    <div className="h-full flex flex-col" style={{ background: '#16161f' }}>
+    <div className="h-full flex flex-col bg-canvas">
       {/* Content */}
-      <div className="flex-1 overflow-y-auto px-4 pb-3 space-y-3 min-h-0" style={{ scrollbarWidth: 'none' }}>
+      <div className="flex-1 overflow-y-auto px-4 py-3 space-y-4 min-h-0">
 
         {/* Opening guidance */}
         {messages.length > 1 && messages[1].role === 'assistant' && (
-          <div className="rounded-2xl p-3" style={{ background: '#1e1a2e', border: '1px solid rgba(168,85,247,0.2)' }}>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#a855f7] mb-1.5">Problem</p>
-            <div className="text-[12px] text-[#C5C9D3] leading-relaxed">
+          <div className="rounded-md p-3 bg-surface border border-line">
+            <p className="text-xs font-medium text-fg-3 mb-1.5">Problem</p>
+            <div className="text-[13px] text-fg-2 leading-relaxed">
               <CitedMarkdown text={messages[1].content} citations={messages[1].citations} onCitationClick={onCitationClick} />
             </div>
           </div>
         )}
 
         {loading && messages.length === 0 && (
-          <div className="rounded-2xl p-3" style={{ background: '#1e1a2e', border: '1px solid rgba(168,85,247,0.2)' }}>
-            <div className="flex gap-1.5 items-center">
-              {[0,1,2].map(i => (
-                <span key={i} className="h-1.5 w-1.5 rounded-full animate-bounce"
-                  style={{ background: '#a855f7', animationDelay: `${i * 120}ms` }} />
-              ))}
-              <p className="text-[12px] text-[#A2A8B5] ml-1">Generating problem…</p>
+          <div className="rounded-md p-3 bg-surface border border-line">
+            <div className="flex gap-2 items-center">
+              <span className="spinner" />
+              <p className="text-xs text-fg-3">Generating problem…</p>
             </div>
           </div>
         )}
 
         {/* Steps */}
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#A2A8B5] mb-2">Steps</p>
-          <div className="space-y-1.5">
+          <p className="text-xs font-medium text-fg-3 mb-2">Steps</p>
+          <div className="space-y-1">
             {steps.map((s, i) => {
               const stepNum = i + 1;
               const isDone = stepNum < activeStep;
@@ -902,24 +871,15 @@ function ProblemSolverPanel({
               return (
                 <div
                   key={i}
-                  className="flex items-center gap-2.5 rounded-xl px-3 py-2 cursor-pointer transition-all"
-                  style={{
-                    background: isActive ? '#1e1a2e' : '#1e1e28',
-                    border: `1px solid ${isActive ? 'rgba(168,85,247,0.4)' : '#2a2a38'}`,
-                  }}
+                  className={`flex items-center gap-2.5 rounded-md px-3 py-2 cursor-pointer transition-colors border ${isActive ? 'bg-raised border-line-strong' : 'border-transparent hover:bg-hover'}`}
                   onClick={() => setActiveStep(stepNum)}
                 >
-                  <div className="w-5 h-5 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0"
-                    style={{
-                      background: isDone ? '#10b981' : isActive ? '#a855f7' : '#2a2a38',
-                      color: isDone || isActive ? '#fff' : '#555',
-                    }}>
-                    {isDone ? '✓' : stepNum}
+                  <div className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-medium shrink-0 tabular-nums ${isDone ? 'bg-success-soft text-success' : isActive ? 'bg-accent text-white' : 'bg-raised border border-line-strong text-fg-3'}`}>
+                    {isDone ? <Check className="size-3" strokeWidth={2} /> : stepNum}
                   </div>
-                  <span className="text-[12px]" style={{ color: isActive ? '#fff' : isDone ? '#888' : '#666' }}>
+                  <span className={`text-[13px] ${isActive ? 'text-fg font-medium' : isDone ? 'text-fg-2' : 'text-fg-3'}`}>
                     {s}
                   </span>
-                  {isActive && <div className="ml-auto w-2 h-2 rounded-full animate-pulse" style={{ background: '#a855f7' }} />}
                 </div>
               );
             })}
@@ -928,39 +888,28 @@ function ProblemSolverPanel({
 
         {/* Scratchpad */}
         <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#A2A8B5] mb-1.5">Your Scratchpad</p>
+          <p className="text-xs font-medium text-fg-3 mb-1.5">Your scratchpad</p>
           <textarea
             value={scratchpad}
             onChange={e => setScratchpad(e.target.value)}
             placeholder={`Write your work for Step ${activeStep} here…`}
             rows={4}
-            className="w-full text-[13px] leading-relaxed resize-none rounded-xl p-3 outline-none"
-            style={{
-              background: '#1e1a2e',
-              border: '1px solid rgba(168,85,247,0.2)',
-              color: '#C5C9D3',
-              fontFamily: 'inherit',
-            }}
+            className="input !text-[13px] leading-relaxed !resize-none"
           />
           <div className="flex gap-2 mt-2">
             <button
               onClick={handleCheckWork}
               disabled={!scratchpad.trim() || loading}
-              className="flex-1 py-2 rounded-xl text-[12px] font-bold transition-all"
-              style={{
-                background: scratchpad.trim() ? '#a855f7' : '#1e1e28',
-                color: scratchpad.trim() ? '#fff' : '#555',
-              }}
+              className="btn btn-primary btn-sm flex-1"
             >
-              Check Step {activeStep} →
+              Check step {activeStep}
             </button>
             {activeStep < steps.length && (
               <button
                 onClick={() => setActiveStep(prev => Math.min(prev + 1, steps.length))}
-                className="px-3 py-2 rounded-xl text-[12px] font-semibold transition-all"
-                style={{ background: '#1e1e28', color: '#A2A8B5', border: '1px solid #2a2a38' }}
+                className="btn btn-secondary btn-sm"
               >
-                Next →
+                Next <ArrowRight strokeWidth={1.75} />
               </button>
             )}
           </div>
@@ -968,32 +917,26 @@ function ProblemSolverPanel({
 
         {/* AI guidance messages (after the opening exchange) */}
         {messages.slice(2).map((msg, idx) => (
-          <MessageBubble key={idx} message={msg} accentColor="#a855f7" onCitationClick={onCitationClick} />
+          <MessageBubble key={idx} message={msg} onCitationClick={onCitationClick} />
         ))}
 
         {waiting && messages.length > 0 && (
-          <div className="flex gap-1.5 items-center py-2">
-            {[0,1,2].map(i => (
-              <span key={i} className="h-1.5 w-1.5 rounded-full animate-bounce"
-                style={{ background: '#a855f7', animationDelay: `${i * 120}ms` }} />
-            ))}
-          </div>
+          <TypingDots color="var(--color-fg-3)" />
         )}
 
         {/* Guided hint */}
         {messages.length > 0 && (
-          <div className="rounded-2xl p-3" style={{ background: '#1e1a2e', border: '1px solid rgba(168,85,247,0.3)' }}>
-            <div className="flex items-center gap-1.5 mb-2">
-              <span className="text-[#a855f7]">💡</span>
-              <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#a855f7]">Guided Hint</p>
+          <div className="rounded-md p-3 bg-surface border border-line">
+            <div className="flex items-center gap-1.5 mb-1.5">
+              <Lightbulb className="size-3.5 text-fg-3" strokeWidth={1.75} />
+              <p className="text-xs font-medium text-fg-2">Guided hint</p>
             </div>
-            <p className="text-[12px] text-[#C5C9D3] leading-relaxed">
+            <p className="text-xs text-fg-2 leading-relaxed">
               Need a smaller hint? Ask me to give you just a nudge without revealing the answer.
             </p>
             <button
               onClick={() => sendMessage(`Give me a small hint for step ${activeStep} without revealing the answer.`)}
-              className="mt-2 text-[11px] font-semibold hover:underline"
-              style={{ color: '#a855f7' }}
+              className="mt-2 text-xs font-medium text-accent-fg hover:underline"
             >
               Yes, give me a nudge
             </button>
@@ -1006,7 +949,7 @@ function ProblemSolverPanel({
 
       {/* Input */}
       <div className="px-3 pb-3 shrink-0">
-        {loading && <StopButton onClick={stop} color="#a855f7" />}
+        {loading && <StopButton onClick={stop} />}
         <AssistantInput
           onSubmit={(m) => sendMessage(m)}
           disabled={loading || !contextId}
@@ -1024,31 +967,25 @@ function QuizHintPanel({ contextId, onCitationClick }: { contextId?: string; onC
   useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
 
   return (
-    <div className="h-full flex flex-col" style={{ background: '#16161f' }}>
-      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3 min-h-0" style={{ scrollbarWidth: 'none' }}>
+    <div className="h-full flex flex-col bg-canvas">
+      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4 min-h-0">
         {messages.length === 0 && !loading && (
-          <div className="text-center py-8">
-            <div className="w-12 h-12 rounded-2xl mx-auto mb-3 flex items-center justify-center text-2xl"
-              style={{ background: 'rgba(16,185,129,0.1)' }}>💡</div>
-            <p className="text-[#A2A8B5] text-xs leading-relaxed px-4">
+          <div className="text-center py-8 flex flex-col items-center">
+            <div className="empty-state-icon mb-3">
+              <Lightbulb className="size-4" strokeWidth={1.75} />
+            </div>
+            <p className="text-fg-2 text-[13px] leading-relaxed px-4">
               Stuck on a question? Ask for a nudge — I won't give away the answer, but I'll point you in the right direction.
             </p>
           </div>
         )}
-        {messages.map((msg, idx) => <MessageBubble key={msg.id ?? idx} message={msg} accentColor="#10b981" onCitationClick={onCitationClick} />)}
-        {waiting && (
-          <div className="flex gap-1.5 items-center py-2 ml-9">
-            {[0, 1, 2].map(i => (
-              <span key={i} className="h-1.5 w-1.5 rounded-full animate-bounce"
-                style={{ background: '#10b981', animationDelay: `${i * 120}ms` }} />
-            ))}
-          </div>
-        )}
+        {messages.map((msg, idx) => <MessageBubble key={msg.id ?? idx} message={msg} onCitationClick={onCitationClick} />)}
+        {waiting && <TypingDots color="var(--color-fg-3)" />}
         {error && <AssistantErrorMessage error={error} />}
         <div ref={messagesEndRef} />
       </div>
       <div className="px-3 pb-3 shrink-0">
-        {loading && <StopButton onClick={stop} color="#10b981" />}
+        {loading && <StopButton onClick={stop} />}
         <AssistantInput onSubmit={(m) => sendMessage(m)} disabled={loading || !contextId} placeholder="Describe the question you're stuck on…" />
       </div>
     </div>
@@ -1067,33 +1004,30 @@ function ModeTabs({
   disabled?: boolean;
   allowed?: AssistantMode[];
 }) {
-  const allModes: { value: AssistantMode; label: string; icon: string }[] = [
-    { value: 'teacher', label: 'Teacher', icon: '👨‍🏫' },
-    { value: 'corrector', label: 'Corrector', icon: '✏️' },
-    { value: 'roadmap_guide', label: 'Roadmap', icon: '🗺️' },
-    { value: 'problem_solver', label: 'Problem', icon: '⚡' },
+  const allModes: { value: AssistantMode; label: string; icon: LucideIcon }[] = [
+    { value: 'teacher', label: 'Teacher', icon: MODE_ICONS.teacher },
+    { value: 'corrector', label: 'Corrector', icon: MODE_ICONS.corrector },
+    { value: 'roadmap_guide', label: 'Roadmap', icon: MODE_ICONS.roadmap_guide },
+    { value: 'problem_solver', label: 'Problem', icon: MODE_ICONS.problem_solver },
   ];
   const modes = allowed?.length ? allModes.filter(m => allowed.includes(m.value)) : allModes;
 
   return (
-    <div className="flex items-center gap-0.5 px-3 py-2 shrink-0" style={{ borderBottom: '1px solid #252B36' }}>
+    <div className="h-12 flex items-center gap-0.5 px-2 shrink-0 border-b border-line overflow-x-auto" role="tablist" style={{ scrollbarWidth: 'none' }}>
       {modes.map(m => {
         const isActive = mode === m.value;
-        const meta = MODE_META[m.value];
+        const Icon = m.icon;
         return (
           <button
             key={m.value}
+            role="tab"
+            aria-selected={isActive}
             onClick={() => !disabled && onModeChange(m.value)}
             disabled={disabled}
             title={m.label}
-            className="flex items-center gap-1 px-2.5 py-1.5 rounded-[10px] text-[11px] font-semibold transition-all duration-150"
-            style={{
-              background: isActive ? `${meta.color}18` : 'transparent',
-              color: isActive ? meta.color : '#A2A8B5',
-              border: isActive ? `1px solid ${meta.color}30` : '1px solid transparent',
-            }}
+            className={`h-7 flex items-center gap-1.5 px-2 rounded-sm text-[13px] font-medium whitespace-nowrap transition-colors ${isActive ? 'bg-hover text-fg' : 'text-fg-3 hover:text-fg hover:bg-raised'}`}
           >
-            <span className="text-[13px]">{m.icon}</span>
+            <Icon className={`size-4 shrink-0 ${isActive ? 'text-accent-fg' : ''}`} strokeWidth={1.75} />
             <span className="hidden lg:inline">{m.label}</span>
           </button>
         );
@@ -1126,10 +1060,7 @@ export function AssistantPanel({
   }, [onModeChange]);
 
   return (
-    <div
-      className="h-full flex flex-col overflow-hidden"
-      style={{ fontFamily: "Geist, 'Inter', sans-serif", background: '#151922' }}
-    >
+    <div className="h-full flex flex-col overflow-hidden bg-canvas">
       <ChatContextType.Provider value={contextType}>
       {/* Mode tabs */}
       <ModeTabs mode={mode} onModeChange={handleModeChange} allowed={modes} />
@@ -1186,22 +1117,20 @@ function AssistantErrorMessage({ error }: { error: string }) {
 
   return (
     <div
-      className="mx-1 rounded-xl px-3 py-2 text-[12px] text-red-300 space-y-1.5"
-      style={{ background: '#2a1a1a', border: '1px solid rgba(248,113,113,0.3)' }}
+      className="rounded-md px-3 py-2 text-xs text-danger space-y-1.5 bg-danger-soft border border-danger/25"
     >
       <div className="flex items-start gap-1.5">
-        <span className="shrink-0">{isCredits ? '⚠️' : '✕'}</span>
+        <span className="shrink-0 mt-0.5">{isCredits ? <AlertTriangle className="size-3.5" strokeWidth={1.75} /> : <X className="size-3.5" strokeWidth={1.75} />}</span>
         <span className="flex-1 leading-relaxed">{error}</span>
       </div>
       {isCredits && (
         <div className="pt-1">
           <Link
             href="/settings/keys"
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#7C5CFF] text-white hover:bg-[#6c4fe0] transition-colors"
-            style={{ textDecoration: 'none' }}
+            className="btn btn-primary btn-sm"
           >
-            <span>🔑</span>
-            <span>Configure API Keys</span>
+            <KeyRound strokeWidth={1.75} />
+            <span>Configure API keys</span>
           </Link>
         </div>
       )}

@@ -3,35 +3,37 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { CreditCard, KeyRound } from 'lucide-react';
 
 export function SettingsTabs() {
   const pathname = usePathname();
 
   const tabs = [
-    { href: '/settings/keys', label: 'AI & API Keys', icon: '🔑' },
-    { href: '/settings/billing', label: 'Billing & Plans', icon: '💳' },
+    { href: '/settings/keys', label: 'AI & API Keys', icon: KeyRound },
+    { href: '/settings/billing', label: 'Billing & Plans', icon: CreditCard },
   ];
 
   return (
-    <div className="flex items-center gap-2 mb-6 border-b border-[#e2e8f0] pb-2">
+    <nav className="mb-8 flex items-center gap-5 border-b border-line" aria-label="Settings sections">
       {tabs.map(tab => {
         const isActive = pathname === tab.href || (tab.href === '/settings/keys' && pathname === '/settings');
+        const Icon = tab.icon;
         return (
           <Link
             key={tab.href}
             href={tab.href}
-            className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all ${
+            aria-current={isActive ? 'page' : undefined}
+            className={`-mb-px flex items-center gap-2 border-b py-2.5 text-[13px] font-medium no-underline transition-colors duration-150 ${
               isActive
-                ? 'bg-[#6c63ff] text-white shadow-sm'
-                : 'bg-white text-gray-600 hover:text-gray-900 hover:bg-gray-100 border border-gray-200'
+                ? 'border-accent text-fg'
+                : 'border-transparent text-fg-3 hover:text-fg-2'
             }`}
-            style={{ textDecoration: 'none' }}
           >
-            <span>{tab.icon}</span>
+            <Icon className="size-4" strokeWidth={1.75} />
             <span>{tab.label}</span>
           </Link>
         );
       })}
-    </div>
+    </nav>
   );
 }

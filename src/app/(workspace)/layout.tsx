@@ -7,7 +7,7 @@ export default async function WorkspaceLayout({ children }: { children: ReactNod
   const { userId } = await auth();
   if (!userId) redirect('/sign-in');
   return (
-    <div style={{ height: '100vh', overflow: 'hidden', background: '#1c1c1e' }}>
+    <div style={{ height: '100vh', overflow: 'hidden', background: 'var(--color-canvas)' }}>
       {children}
     </div>
   );

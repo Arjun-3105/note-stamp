@@ -192,20 +192,19 @@ const IconBtn = ({
 }) => (
   <motion.button
     title={title}
+    aria-label={title}
     onClick={onClick}
-    whileHover={{ scale: 1.07 }}
-    whileTap={{ scale: 0.93 }}
     style={{
-      width: 50, height: 50, borderRadius: '25px', border: 'none',
+      width: 40, height: 40, borderRadius: 'var(--radius-sm)',
+      border: `1px solid ${danger && active ? 'transparent' : 'var(--color-line-strong)'}`,
       background: danger && active
-        ? 'rgba(220,55,55,0.2)'
+        ? 'var(--color-danger-soft)'
         : active
-          ? 'rgba(255,255,255,0.13)'
-          : 'rgba(255,255,255,0.06)',
-      color: danger && active ? '#ff5a5a' : 'rgba(255,255,255,0.82)',
+          ? 'var(--color-hover)'
+          : 'var(--color-raised)',
+      color: danger && active ? 'var(--color-danger)' : 'var(--color-fg-2)',
       display: 'flex', alignItems: 'center', justifyContent: 'center',
-      cursor: 'pointer', transition: 'background 0.2s, color 0.2s', flexShrink: 0,
-      boxShadow: active ? '0 0 0 1px rgba(255,255,255,0.08) inset' : 'none',
+      cursor: 'pointer', transition: 'background-color 0.12s, color 0.12s', flexShrink: 0,
     }}
   >
     {children}
@@ -222,19 +221,15 @@ const PillBtn = ({
   <motion.button
     onClick={onClick}
     disabled={disabled}
-    whileHover={!disabled ? { scale: 1.02 } : {}}
-    whileTap={!disabled ? { scale: 0.97 } : {}}
     style={{
-      height: 50, padding: '0 34px', borderRadius: '25px', border: 'none',
-      background: disabled
-        ? 'rgba(255,255,255,0.04)'
-        : variant === 'success'
-          ? 'rgba(74,222,128,0.9)'
-          : 'rgba(255,255,255,0.92)',
-      color: disabled ? 'rgba(255,255,255,0.16)' : '#0a0a0a',
-      fontSize: 13.5, fontWeight: 700,
-      cursor: disabled ? 'default' : 'pointer',
-      letterSpacing: '-0.01em', transition: 'all 0.2s', flexShrink: 0,
+      height: 40, padding: '0 18px', borderRadius: 'var(--radius-sm)', border: 'none',
+      display: 'inline-flex', alignItems: 'center', gap: 6,
+      background: variant === 'success' ? 'var(--color-success)' : 'var(--color-accent)',
+      color: '#fff',
+      opacity: disabled ? 0.45 : 1,
+      fontSize: 14, fontWeight: 500,
+      cursor: disabled ? 'not-allowed' : 'pointer',
+      transition: 'background-color 0.12s, opacity 0.12s', flexShrink: 0,
       fontFamily: 'inherit',
     }}
   >
@@ -461,7 +456,7 @@ export const LearnWorkspace: React.FC<LearnWorkspaceProps> = ({
   // Karaoke word highlight renderer
   const renderKaraoke = (text: string, charIdx: number) => {
     if (charIdx < 0) {
-      return <span style={{ color: 'rgba(255,255,255,0.72)' }}>{text}</span>;
+      return <span style={{ color: 'var(--color-fg-2)' }}>{text}</span>;
     }
     const words = text.split(' ');
     let pos = 0;
@@ -477,13 +472,12 @@ export const LearnWorkspace: React.FC<LearnWorkspaceProps> = ({
             <React.Fragment key={i}>
               <span style={{
                 color: isActive
-                  ? '#ffffff'
+                  ? 'var(--color-fg)'
                   : isPast
-                    ? 'rgba(255,255,255,0.48)'
-                    : 'rgba(255,255,255,0.18)',
+                    ? 'var(--color-fg-2)'
+                    : 'var(--color-fg-3)',
                 transition: 'color 0.12s ease',
-                fontWeight: isActive ? 600 : 400,
-                textShadow: isActive ? '0 0 14px rgba(255,255,255,0.5)' : 'none',
+                fontWeight: isActive ? 500 : 400,
               }}>
                 {word}
               </span>
@@ -572,10 +566,10 @@ export const LearnWorkspace: React.FC<LearnWorkspaceProps> = ({
   const orbThinking  = evaluating || generatingReExplanation;
 
   const getStatus = (): { text: string; color: string; pulse: boolean } | null => {
-    if (isRecording)              return { text: 'Listening',          color: '#ff5555',                pulse: true  };
-    if (isSpeaking)               return { text: 'Architect Speaking', color: 'rgba(255,255,255,0.42)', pulse: false };
-    if (evaluating)               return { text: 'Analysing',          color: 'rgba(255,255,255,0.3)',  pulse: false };
-    if (generatingReExplanation)  return { text: 'Recalibrating',      color: 'rgba(255,255,255,0.3)',  pulse: false };
+    if (isRecording)              return { text: 'Listening',          color: 'var(--color-danger)', pulse: true  };
+    if (isSpeaking)               return { text: 'Architect speaking', color: 'var(--color-fg-2)',   pulse: false };
+    if (evaluating)               return { text: 'Analysing',          color: 'var(--color-fg-3)',   pulse: false };
+    if (generatingReExplanation)  return { text: 'Recalibrating',      color: 'var(--color-fg-3)',   pulse: false };
     return null;
   };
   const status = getStatus();
@@ -601,21 +595,16 @@ export const LearnWorkspace: React.FC<LearnWorkspaceProps> = ({
   };
   const { main, sub } = getTopContent();
 
-  const getBg = () => {
-    if (orbPassed)   return 'radial-gradient(ellipse 90% 70% at 50% 45%, #022c22 0%, var(--color-slate-950) 100%)';
-    if (isRecording) return 'radial-gradient(ellipse 90% 70% at 50% 45%, #1e1b4b 0%, var(--color-slate-950) 100%)';
-    if (isSpeaking)  return 'radial-gradient(ellipse 90% 70% at 50% 45%, #1e293b 0%, var(--color-slate-950) 100%)';
-    return 'radial-gradient(ellipse 90% 70% at 50% 45%, #0f172a 0%, var(--color-slate-950) 100%)';
-  };
+  const getBg = () => 'var(--color-canvas)';
 
-  const mainFontSize = main.length > 40 ? 18 : 23;
-  const mainColor    = orbPassed ? '#34d399' : '#f8fafc';
+  const mainFontSize = main.length > 40 ? 18 : 22;
+  const mainColor    = orbPassed ? 'var(--color-success)' : 'var(--color-fg)';
 
   return (
     <div style={{
       display: 'flex', flexDirection: 'column',
       width: '100%', minHeight: '100vh',
-      background: getBg(), color: 'var(--color-slate-100)',
+      background: getBg(), color: 'var(--color-fg)',
       fontFamily: 'var(--font-sans)',
       position: 'relative', transition: 'background 2s ease',
       overflow: 'hidden',
@@ -642,14 +631,14 @@ export const LearnWorkspace: React.FC<LearnWorkspaceProps> = ({
             }}
           >
             <p style={{
-              fontSize: mainFontSize, fontWeight: 700, color: mainColor,
-              margin: 0, lineHeight: 1.3, letterSpacing: '-0.025em',
+              fontSize: mainFontSize, fontWeight: 600, color: mainColor,
+              margin: 0, lineHeight: 1.3, letterSpacing: '-0.02em',
             }}>
               {main}
             </p>
 
             {sub && (
-              <p style={{ fontSize: 13.5, color: 'rgba(255,255,255,0.32)', margin: 0, lineHeight: 1.65 }}>
+              <p style={{ fontSize: 14, color: 'var(--color-fg-2)', margin: 0, lineHeight: 1.6 }}>
                 {sub}
               </p>
             )}
@@ -657,17 +646,9 @@ export const LearnWorkspace: React.FC<LearnWorkspaceProps> = ({
             {currentState === 'SYNTHESIS' && !evaluating && evaluation?.passed && (
               <motion.button
                 onClick={() => setShowDetail(v => !v)}
-                whileHover={{ opacity: 0.75 }}
-                style={{
-                  fontSize: 9.5, color: 'rgba(255,255,255,0.3)',
-                  background: 'rgba(255,255,255,0.04)',
-                  border: '1px solid rgba(255,255,255,0.07)',
-                  cursor: 'pointer', borderRadius: 20,
-                  padding: '5px 14px', fontFamily: 'inherit',
-                  textTransform: 'uppercase', letterSpacing: '0.14em', fontWeight: 700,
-                }}
+                className="btn btn-ghost btn-sm"
               >
-                {showDetail ? 'Collapse' : 'View Breakdown'}
+                {showDetail ? 'Collapse' : 'View breakdown'}
               </motion.button>
             )}
           </motion.div>
@@ -683,26 +664,26 @@ export const LearnWorkspace: React.FC<LearnWorkspaceProps> = ({
               style={{ width: '100%', maxWidth: 340, marginBottom: 12 }}
             >
               <div style={{
-                background: 'rgba(255,255,255,0.025)',
-                border: '1px solid rgba(255,255,255,0.055)',
-                borderRadius: 18, padding: '18px',
-                display: 'flex', flexDirection: 'column', gap: 13,
+                background: 'var(--color-surface)',
+                border: '1px solid var(--color-line)',
+                borderRadius: 'var(--radius-lg)', padding: '16px',
+                display: 'flex', flexDirection: 'column', gap: 12,
               }}>
                 {evaluation.good.map((g, i) => (
                   <div key={i} style={{ display: 'flex', gap: 10 }}>
-                    <div style={{ width: 5, height: 5, borderRadius: '50%', background: '#4ade80', marginTop: 5, flexShrink: 0 }} />
+                    <div style={{ width: 5, height: 5, borderRadius: '50%', background: 'var(--color-success)', marginTop: 7, flexShrink: 0 }} />
                     <div>
-                      <p style={{ margin: 0, fontSize: 12, fontWeight: 700, color: '#fff' }}>{g.title}</p>
-                      <p style={{ margin: 0, fontSize: 11, color: 'rgba(255,255,255,0.32)', lineHeight: 1.5 }}>{g.details}</p>
+                      <p style={{ margin: 0, fontSize: 13, fontWeight: 500, color: 'var(--color-fg)' }}>{g.title}</p>
+                      <p style={{ margin: 0, fontSize: 12, color: 'var(--color-fg-2)', lineHeight: 1.5 }}>{g.details}</p>
                     </div>
                   </div>
                 ))}
                 {evaluation.weak.map((w, i) => (
                   <div key={i} style={{ display: 'flex', gap: 10 }}>
-                    <div style={{ width: 5, height: 5, borderRadius: '50%', background: '#ff5a5a', marginTop: 5, flexShrink: 0 }} />
+                    <div style={{ width: 5, height: 5, borderRadius: '50%', background: 'var(--color-danger)', marginTop: 7, flexShrink: 0 }} />
                     <div>
-                      <p style={{ margin: 0, fontSize: 12, fontWeight: 700, color: '#ff7a58' }}>{w.title}</p>
-                      <p style={{ margin: 0, fontSize: 11, color: 'rgba(255,255,255,0.26)', lineHeight: 1.5 }}>{w.details}</p>
+                      <p style={{ margin: 0, fontSize: 13, fontWeight: 500, color: 'var(--color-danger)' }}>{w.title}</p>
+                      <p style={{ margin: 0, fontSize: 12, color: 'var(--color-fg-2)', lineHeight: 1.5 }}>{w.details}</p>
                     </div>
                   </div>
                 ))}
@@ -735,8 +716,7 @@ export const LearnWorkspace: React.FC<LearnWorkspaceProps> = ({
                   left: '50%',
                   transform: 'translateX(-50%)',
                   display: 'flex', alignItems: 'center', gap: 7,
-                  fontSize: 10, letterSpacing: '0.18em',
-                  textTransform: 'uppercase', fontWeight: 800,
+                  fontSize: 12, fontWeight: 500,
                   color: status.color, whiteSpace: 'nowrap',
                   pointerEvents: 'none',
                 }}
@@ -745,7 +725,7 @@ export const LearnWorkspace: React.FC<LearnWorkspaceProps> = ({
                   <span style={{
                     display: 'inline-block',
                     width: 5, height: 5, borderRadius: '50%',
-                    background: '#ff5555',
+                    background: 'var(--color-danger)',
                     animation: 'orbPulse 1.1s ease-in-out infinite',
                   }} />
                 )}
@@ -766,14 +746,14 @@ export const LearnWorkspace: React.FC<LearnWorkspaceProps> = ({
               style={{ width: '100%', maxWidth: 340, marginTop: 4 }}
             >
               <div style={{
-                background: 'rgba(255,255,255,0.03)',
-                border: '1px solid rgba(255,255,255,0.07)',
-                borderRadius: 20, padding: '18px 20px',
+                background: 'var(--color-surface)',
+                border: '1px solid var(--color-line)',
+                borderRadius: 'var(--radius-lg)', padding: '16px 18px',
                 maxHeight: 160, overflowY: 'auto',
               }}>
                 <p style={{
-                  margin: 0, fontSize: 13.5,
-                  lineHeight: 1.75, letterSpacing: '-0.005em',
+                  margin: 0, fontSize: 14,
+                  lineHeight: 1.7,
                 }}>
                   {renderKaraoke(reExplainText, isSpeaking ? speakingCharIndex : -1)}
                 </p>
@@ -796,14 +776,12 @@ export const LearnWorkspace: React.FC<LearnWorkspaceProps> = ({
               value={userExplanation}
               onChange={e => setUserExplanation(e.target.value)}
               placeholder="Explain the concept or ask a doubt…"
+              className="input"
               style={{
                 width: '100%', minHeight: 104,
-                background: 'rgba(255,255,255,0.03)',
-                border: '1px solid rgba(255,255,255,0.07)',
-                borderRadius: 18, padding: '15px 20px',
-                color: '#fff', fontSize: 15, lineHeight: 1.65,
-                resize: 'none', outline: 'none',
-                fontFamily: 'inherit', boxSizing: 'border-box',
+                fontSize: 14, lineHeight: 1.6,
+                resize: 'none',
+                boxSizing: 'border-box',
               }}
             />
           </motion.div>
@@ -812,7 +790,7 @@ export const LearnWorkspace: React.FC<LearnWorkspaceProps> = ({
 
       {/* ── Bottom control bar ────────────────────────────────────── */}
       <div style={{
-        padding: '0 28px 46px',
+        padding: '0 28px 40px',
         display: 'flex', alignItems: 'center',
         justifyContent: 'center', gap: 12, flexShrink: 0,
       }}>
@@ -825,17 +803,17 @@ export const LearnWorkspace: React.FC<LearnWorkspaceProps> = ({
               style={{ display: 'flex', gap: 12, alignItems: 'center' }}
             >
               <IconBtn onClick={() => { synthRef.current?.cancel(); setIsSpeaking(false); }} title="Dismiss">
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round">
                   <path d="M18 6L6 18M6 6l12 12" />
                 </svg>
               </IconBtn>
               <IconBtn onClick={() => speakText(conceptDescription)} active={isSpeaking} title={isSpeaking ? 'Stop' : 'Listen'}>
-                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round">
                   <path d="M2 10v4h4l5 5V5L6 9H2zM15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14" />
                 </svg>
               </IconBtn>
               <PillBtn onClick={() => { synthRef.current?.cancel(); setIsSpeaking(false); setCurrentState('DIALOGUE'); }}>
-                Start Dialogue →
+                Start dialogue
               </PillBtn>
             </motion.div>
           )}
@@ -850,17 +828,17 @@ export const LearnWorkspace: React.FC<LearnWorkspaceProps> = ({
                 onClick={() => { stopMic(); setIsRecording(false); setCurrentState('FOUNDATION'); }}
                 title="Back"
               >
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round">
                   <path d="M19 12H5M12 5l-7 7 7 7" />
                 </svg>
               </IconBtn>
               <IconBtn onClick={toggleRecording} active={isRecording} danger={isRecording} title={isRecording ? 'Stop' : 'Speak'}>
-                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round">
                   <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3zM19 10v2a7 7 0 0 1-14 0v-2M12 19v4M8 23h8" />
                 </svg>
               </IconBtn>
               <PillBtn onClick={submitExplanation} disabled={!userExplanation.trim()}>
-                Refine Concept →
+                Refine concept
               </PillBtn>
             </motion.div>
           )}
@@ -872,7 +850,7 @@ export const LearnWorkspace: React.FC<LearnWorkspaceProps> = ({
               style={{ display: 'flex', gap: 12, alignItems: 'center' }}
             >
               <PillBtn onClick={() => onComplete?.()} variant="success">
-                Complete Mastery ✓
+                Complete mastery
               </PillBtn>
             </motion.div>
           )}
@@ -884,7 +862,7 @@ export const LearnWorkspace: React.FC<LearnWorkspaceProps> = ({
               style={{ display: 'flex', gap: 12, alignItems: 'center' }}
             >
               <IconBtn onClick={() => speakText(reExplainText)} active={isSpeaking} title={isSpeaking ? 'Stop speaking' : 'Replay explanation'}>
-                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round">
                   <path d="M2 10v4h4l5 5V5L6 9H2zM15.54 8.46a5 5 0 0 1 0 7.07M19.07 4.93a10 10 0 0 1 0 14.14" />
                 </svg>
               </IconBtn>
@@ -896,7 +874,7 @@ export const LearnWorkspace: React.FC<LearnWorkspaceProps> = ({
                 setEvaluation(null);
                 setCurrentState('DIALOGUE');
               }}>
-                Try Again →
+                Try again
               </PillBtn>
             </motion.div>
           )}
