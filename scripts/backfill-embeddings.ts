@@ -10,7 +10,7 @@
  */
 import 'dotenv/config';
 import { supabaseServer, TABLES } from '../src/lib/supabase-server';
-import { embedDocuments, toPgVector } from '../src/lib/embeddings';
+import { embedDocuments, toPgVector, chunkEmbeddingText } from '../src/lib/embeddings';
 
 const PAGE = 128;
 
@@ -38,11 +38,12 @@ async function main() {
       titles.set(id, data?.title ?? '');
     }
 
-    const texts = rows.map(r => {
-      const path = Array.isArray(r.headingPath) && r.headingPath.length ? r.headingPath.join(' > ') : r.sectionTitle;
-      const title = titles.get(r.sourceId) ?? '';
-      return `${title}${path && path !== title ? ` > ${path}` : ''}\n\n${r.text}`;
-    });
+    const texts = rows.map(r =>
+      chunkEmbeddingText(
+        { text: r.text, sectionTitle: r.sectionTitle ?? undefined, headingPath: Array.isArray(r.headingPath) ? r.headingPath : undefined },
+        titles.get(r.sourceId) ?? ''
+      )
+    );
     const result = await embedDocuments(texts);
     if (!result) {
       console.error('No embeddings provider is configured (see EMBEDDINGS_PROVIDER in .env.example).');

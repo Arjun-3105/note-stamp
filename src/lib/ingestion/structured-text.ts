@@ -4,14 +4,24 @@ export interface TextSection {
   text: string;
 }
 
-/** Preserve paragraph breaks and heading lines while cleaning noise. */
-export function normalizeStructuredText(text: string): string {
+function normalizeProse(text: string): string {
   return text
-    .replace(/\r\n/g, '\n')
-    .replace(/<[^>]*>/g, '')
+    .replace(/<\/?[a-zA-Z][^>\n]*>/g, '')
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n[ \t]+/g, '\n')
     .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n{3,}/g, '\n\n');
+}
+
+/**
+ * Preserve paragraph breaks and heading lines while cleaning noise. Fenced
+ * code is left byte-for-byte (indentation and `<`/`>` matter there).
+ */
+export function normalizeStructuredText(text: string): string {
+  const parts = text.replace(/\r\n?/g, '\n').split(/(^```[^\n]*\n[\s\S]*?^```[ \t]*$)/m);
+  return parts
+    .map((part, i) => (i % 2 === 1 ? part : normalizeProse(part)))
+    .join('')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
@@ -43,24 +53,33 @@ export function extractSectionsFromMarkdown(text: string, documentTitle?: string
   const normalized = normalizeStructuredText(text);
   const sections: TextSection[] = [];
   let heading = documentTitle;
-  let buffer: string[] = [];
+  let path: string[] = documentTitle ? [documentTitle] : [];
+  const stack: string[] = [];
+  let lines: string[] = [];
+  let inFence = false;
 
-  for (const rawLine of normalized.split('\n')) {
-    const line = rawLine.trim();
-    if (!line) continue;
+  const flush = () => {
+    const body = lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+    if (body) sections.push({ heading, headingPath: path.length ? [...path] : undefined, text: body });
+    lines = [];
+  };
 
-    const mdMatch = line.match(MARKDOWN_HEADING);
+  for (const line of normalized.split('\n')) {
+    if (/^\s*(```|~~~)/.test(line)) inFence = !inFence;
+    const mdMatch = !inFence ? line.match(MARKDOWN_HEADING) : null;
     if (mdMatch) {
-      pushSection(sections, heading, buffer);
-      buffer = [];
+      flush();
+      const level = mdMatch[1].length;
+      stack.length = level - 1;
+      stack[level - 1] = mdMatch[2].trim();
       heading = mdMatch[2].trim();
+      path = [...(documentTitle ? [documentTitle] : []), ...stack.filter(Boolean)];
       continue;
     }
-
-    buffer.push(line);
+    // Keep blank lines and line breaks: they separate paragraphs, list items and code.
+    lines.push(line);
   }
-
-  pushSection(sections, heading, buffer);
+  flush();
   return sections.length > 0 ? sections : [{ heading: documentTitle, text: normalized }];
 }
 

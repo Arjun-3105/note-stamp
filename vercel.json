@@ -1,7 +1,7 @@
 {
   "functions": {
-    "src/app/api/concept-map/route.ts": { "maxDuration": 60 },
-    "src/app/api/prerequisite-map/route.ts": { "maxDuration": 60 },
+    "src/app/api/concept-map/route.ts": { "maxDuration": 90 },
+    "src/app/api/prerequisite-map/route.ts": { "maxDuration": 90 },
     "src/app/api/flashcards/route.ts": { "maxDuration": 120 },
     "src/app/api/assignment/route.ts": { "maxDuration": 60 },
     "src/app/api/quiz/generate/route.ts": { "maxDuration": 120 },

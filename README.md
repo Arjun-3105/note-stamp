@@ -11,7 +11,9 @@ Notestamp (formerly LearnLoop) turns YouTube videos, articles, PDFs and notes in
   - **Articles:** SSRF-safe fetching, Mozilla Readability with heading structure, code blocks and tables preserved, author/date/language metadata. PDF links, arXiv and GitHub files are handled. JS-heavy pages can fall back to ScrapeGraph or Jina Reader.
   - **PDFs and pasted text**, with page-aware chunking.
 - **Grounded tutor**
-  - Hybrid retrieval: pgvector embeddings fused with Postgres full-text search.
+  - Hybrid retrieval: exact, source-scoped pgvector search fused with OR-semantics Postgres full-text search (RRF), near-duplicate removal, optional Cohere/Jina reranking, neighbour expansion.
+  - Structure-aware chunking: sentence-aligned chunks, code blocks and tables kept intact, small sections merged, headings carried into the embedding text.
+  - Queries are embedded with the same model family that embedded the source, so switching providers or bringing your own key never mixes vector spaces.
   - Numbered citations that open the cited page, passage or video timestamp.
   - Multi-turn memory with a rolling summary; follow-ups are rewritten into standalone search queries.
   - A learner model (missed quiz concepts, forgotten flashcards, mastery) shapes each answer.
@@ -40,13 +42,17 @@ tutor ─► guardAI ─► query rewrite ─► retrieval.ts (match_source_chun
 
 All content lives in Postgres: `source_documents`, `source_chunks` (with `embedding vector(1536)` and a generated `fts` column), `source_pages`, `source_artifacts`, `user_progress`, `review_cards`, `review_logs`, `chat_messages`, `quizzes`, `repo_assessments`. Nothing is written to the local filesystem, so it works on serverless hosts.
 
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full architecture map.
+
 Key modules:
 
 | Path | What it does |
 |---|---|
 | `src/lib/ingestion/pipeline.ts` | The one ingestion path for every source type |
 | `src/lib/ingestion/youtube.ts`, `article.ts`, `safe-fetch.ts` | Extraction and SSRF-safe fetching |
-| `src/lib/retrieval.ts`, `src/lib/embeddings.ts` | Hybrid search and embedding providers |
+| `src/lib/retrieval.ts`, `src/lib/embeddings.ts`, `src/lib/rerank.ts` | Hybrid search, embedding providers, reranking |
+| `src/lib/ingestion/chunker.ts`, `src/lib/source-chunks.ts` | Structure-aware chunking |
+| `src/lib/ingestion/limits.ts` | Import size limits |
 | `src/lib/ai.ts` | Model tiers, timeouts, retries, streaming, usage metering |
 | `src/lib/ai-guard.ts` | Rate limits and plan quotas |
 | `src/lib/assistant/` | Tutor context, prompts, conversation memory |
@@ -103,7 +109,9 @@ npm run typecheck
 
 - **YouTube from datacenter IPs.** YouTube often blocks caption requests from cloud IPs. On Vercel, configure `SUPADATA_API_KEY` (or `TRANSCRIPT_API_URL`) and/or `GEMINI_API_KEY` so imports have a fallback. The paste-transcript option always works.
 - **Large PDFs.** Vercel caps request bodies at about 4.5 MB. Larger files need a direct-to-storage upload, which is not built yet.
-- **Embedding model changes.** Vectors from different models are not comparable. After changing `EMBEDDINGS_MODEL`, clear `source_chunks.embedding` and run the backfill.
+- **Embedding model changes.** Each chunk records the model that embedded it, and queries are embedded with the same model family, so old sources keep working after you change `EMBEDDINGS_MODEL` as long as a key for the old model is still configured. To move everything to the new model, clear `source_chunks.embedding` and run the backfill.
+- **Size limits.** Videos over 4 hours, transcripts over 60k words and documents over 400k words are refused with a clear message (see `MAX_*` in `.env.example`). Very long sources are studied through retrieval; the tutor says when it is working from excerpts.
+- **Re-chunking.** Sources imported before the chunking upgrade keep their old chunks; re-import a source to get the new ones.
 - **Rate limiting** is per-instance unless Upstash is configured.
 - **Older quiz attempts** made before server-side grading have no `quizId` and cannot back a mint.
 - The Python sandbox runs in the browser on the main thread, and math step checking does not yet handle equations with `=`.

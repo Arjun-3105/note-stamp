@@ -15,6 +15,7 @@ import { chunkTimedSegments, chunkSections } from '@/lib/source-chunks';
 import { extractSectionsFromPlainText, normalizeStructuredText, flattenSections } from '@/lib/ingestion/structured-text';
 import { ingestPreparedSource } from '@/lib/ingestion/pipeline';
 import { IngestError, ingestErrorResponse } from '@/lib/ingestion/errors';
+import { assertVideoLength } from '@/lib/ingestion/limits';
 
 export const maxDuration = 120;
 
@@ -85,6 +86,8 @@ export async function POST(req: NextRequest) {
     }
 
     assertIngestible(info);
+    // Too-long videos are refused before any transcript or Gemini spend.
+    assertVideoLength(info.durationSeconds);
     const transcript: TranscriptResult = await fetchTranscript(info, language);
 
     const result = await ingestPreparedSource(userId, workspaceId, {

@@ -32,7 +32,7 @@ import { condenseQuery, maybeRefreshSummary, toModelMessages, HISTORY_TURNS } fr
 import { CHAT_STREAM_CONTENT_TYPE, encodeEvent, type ChatStreamEvent } from '@/lib/assistant/stream-protocol';
 
 export const runtime = 'nodejs';
-export const maxDuration = 60;
+export const maxDuration = 90;
 
 const Body = z.object({
   message: z.string().trim().min(1).max(8000),

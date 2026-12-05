@@ -13,13 +13,13 @@ import { getEffectiveApiKeys } from '@/lib/ai';
 import { parseAiJson } from '@/lib/json';
 import { formatTimestamp, type TimedSegment, type VideoChapter } from '@/lib/source-chunks';
 import { IngestError } from '@/lib/ingestion/errors';
+import { LIMITS } from '@/lib/ingestion/limits';
 
 const FETCH_TIMEOUT_MS = 15_000;
 const ANDROID_CLIENT = {
   ua: 'com.google.android.youtube/20.10.38 (Linux; U; Android 14) gzip',
   context: { clientName: 'ANDROID', clientVersion: '20.10.38', androidSdkVersion: 34, hl: 'en', gl: 'US' },
 };
-const MAX_GEMINI_VIDEO_SECONDS = 90 * 60;
 
 export type TranscriptSource = 'youtube_captions' | 'transcript_api' | 'gemini' | 'user_pasted';
 
@@ -492,7 +492,7 @@ async function fromTranscriptApi(info: YouTubeVideoInfo, preferred: string): Pro
 
 /** Gemini can watch a public YouTube video directly (fileData.fileUri). */
 async function fromGemini(info: YouTubeVideoInfo): Promise<TranscriptResult | null> {
-  if (info.durationSeconds && info.durationSeconds > MAX_GEMINI_VIDEO_SECONDS) return null;
+  if (info.durationSeconds && info.durationSeconds > LIMITS.maxGeminiVideoSeconds) return null;
   const { geminiKey } = await getEffectiveApiKeys();
   if (!geminiKey) return null;
 

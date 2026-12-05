@@ -20,7 +20,8 @@ import {
   saveSourceChunks,
   deleteSourceContent,
 } from '@/lib/storage/source-store';
-import { embedDocuments } from '@/lib/embeddings';
+import { embedDocuments, chunkEmbeddingText } from '@/lib/embeddings';
+import { assertWordBudget } from '@/lib/ingestion/limits';
 import type { SourceChunk, ChunkSourcePage } from '@/lib/source-chunks';
 import { generateStudyGuide } from '@/lib/ingestion/study-guide';
 
@@ -45,11 +46,6 @@ export interface IngestResult {
 
 const MIN_WORDS = 30;
 
-/** Text that is sent to the embedding model: heading context + passage. */
-function embeddingText(chunk: SourceChunk, title: string): string {
-  const path = chunk.headingPath?.length ? chunk.headingPath.join(' > ') : chunk.sectionTitle;
-  return `${title}${path && path !== title ? ` > ${path}` : ''}\n\n${chunk.text}`;
-}
 
 export async function ingestPreparedSource(
   userId: string,
@@ -67,6 +63,7 @@ export async function ingestPreparedSource(
   if (wordCount < MIN_WORDS) {
     throw new IngestError('EMPTY_CONTENT', 'We could not find enough readable text in this source to study from.');
   }
+  assertWordBudget(wordCount, prepared.sourceType === 'youtube' ? 'transcript' : 'document');
 
   // Same content already imported into this workspace: reuse it.
   const inputHash = calculateInputHash(flat);
@@ -105,7 +102,7 @@ export async function ingestPreparedSource(
     let embeddings: number[][] | null = null;
     let embeddingModel: string | undefined;
     try {
-      const result = await embedDocuments(chunks.map(c => embeddingText(c, prepared.title)));
+      const result = await embedDocuments(chunks.map(c => chunkEmbeddingText(c, prepared.title)));
       if (result) {
         embeddings = result.vectors;
         embeddingModel = result.model;

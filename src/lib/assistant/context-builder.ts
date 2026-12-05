@@ -180,10 +180,27 @@ async function sourceContext(opts: BuildContextOptions): Promise<TutorContext> {
 
   const passages = numberPassages(hits, new Map([[source.$id, source.title]]), false);
   const header = `MATERIAL: "${source.title}" (${source.sourceType}${source.url ? `, ${source.url}` : ''})`;
+  // `metadata` is stored as a JSON string (TEXT column); tolerate an object too.
+  let meta: Record<string, unknown> = {};
+  try {
+    const raw = source.metadata as unknown;
+    meta = typeof raw === 'string' ? JSON.parse(raw || '{}') : ((raw as Record<string, unknown>) ?? {});
+  } catch {}
+  const totalWords = Number(meta.wordCount) || 0;
+  const shownWords = hits.reduce((n, h) => n + h.chunk.wordCount, 0);
+  // Long sources never fit in context. Say so, so the tutor is honest about
+  // what it can see instead of pretending to have read everything at once.
+  const scope =
+    totalWords > shownWords * 1.5
+      ? `SCOPE: This ${source.sourceType === 'youtube' ? 'video' : 'source'} is long (about ${totalWords.toLocaleString('en-US')} words); ` +
+        `you see the ${hits.length} passages most relevant to this question (about ${shownWords.toLocaleString('en-US')} words) and the study guide. ` +
+        'If the learner asks you to cover everything at once (full summary, every detail), explain briefly that it is too long to go through in one answer, ' +
+        'give the study-guide overview, and offer to go section by section. Never claim content you cannot see.'
+      : '';
   return {
     type: 'source',
     title: source.title,
-    content: [header, guideBlock(guide, source.title), passages.content, notes, learner].filter(Boolean).join('\n\n'),
+    content: [header, scope, guideBlock(guide, source.title), passages.content, notes, learner].filter(Boolean).join('\n\n'),
     citations: passages.citations,
     sourceIds: [source.$id],
   };

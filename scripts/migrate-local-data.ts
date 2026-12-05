@@ -18,7 +18,7 @@ import {
   saveArtifact,
   countSourceChunks,
 } from '../src/lib/storage/source-store';
-import { embedDocuments } from '../src/lib/embeddings';
+import { embedDocuments, chunkEmbeddingText } from '../src/lib/embeddings';
 import type { SourceChunk, ChunkSourcePage } from '../src/lib/source-chunks';
 
 const DATA = path.join(process.cwd(), 'data');
@@ -70,7 +70,7 @@ async function main() {
     if (transcript) await saveSourceDocument(sourceId, source.userId, transcript);
     if (pages.length) await saveSourcePages(sourceId, pages);
     if (chunks.length) {
-      const embedded = await embedDocuments(chunks.map(c => `${source.title}\n\n${c.text}`)).catch(() => null);
+      const embedded = await embedDocuments(chunks.map(c => chunkEmbeddingText(c, source.title))).catch(() => null);
       await saveSourceChunks(sourceId, chunks, {
         userId: source.userId,
         workspaceId: source.workspaceId,
