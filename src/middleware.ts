@@ -6,7 +6,8 @@ const isPublicRoute = createRouteMatcher([
   '/sign-in(.*)',
   '/sign-up(.*)',
   '/verify(.*)',
-  '/api/webhooks/(.*)',   // Clerk + Stripe webhooks
+  '/api/credentials/(.*)', // public credential verification JSON
+  '/api/webhooks/(.*)',    // Clerk + Stripe webhooks
 ]);
 
 export default clerkMiddleware(async (auth, req) => {

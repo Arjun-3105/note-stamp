@@ -1,8 +1,14 @@
 /**
- * Central AI caller — all OpenRouter and Gemini requests go through here.
- * Uses a 4-tier model routing strategy per the Notestamp spec, with automatic
- * fallback to Google Gemini, custom user API keys support, and friendly credit exhaustion errors.
+ * Central AI caller. All OpenRouter and Gemini requests go through here.
+ *
+ * - Tiered model routing (budget / fast / mid / smart) with a fallback model.
+ * - Direct Gemini API as a last-resort provider.
+ * - Per-attempt timeouts, bounded retries with jittered backoff on 429/5xx,
+ *   and no pointless retries on deterministic 4xx errors.
+ * - Multi-turn `messages`, abort signals, and optional usage metering.
+ * - Bring-your-own-key via header, cookie or explicit option.
  */
+import { readSseData } from '@/lib/sse';
 
 export const MODELS = {
   budget: process.env.OPENROUTER_MODEL_BUDGET || process.env.GEMINI_MODEL || 'google/gemini-3.1-flash-lite',
@@ -15,6 +21,14 @@ export const MODELS = {
 export type ModelTier = keyof typeof MODELS;
 
 const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
+const DEFAULT_TIMEOUT_MS: Record<ModelTier, number> = {
+  budget: 30_000,
+  fast: 45_000,
+  mid: 60_000,
+  smart: 90_000,
+  fallback: 45_000,
+};
+const MAX_RETRIES = 2;
 
 export class AICreditsExhaustedError extends Error {
   readonly code = 'AI_CREDITS_EXHAUSTED' as const;
@@ -24,9 +38,16 @@ export class AICreditsExhaustedError extends Error {
   constructor(message?: string) {
     super(
       message ||
-      'AI service ran out of credits or quota limit reached. Please add your own OpenRouter or Gemini API key in Settings to continue.'
+        'AI service ran out of credits or quota limit reached. Please add your own OpenRouter or Gemini API key in Settings to continue.'
     );
     this.name = 'AICreditsExhaustedError';
+  }
+}
+
+export class AIProviderError extends Error {
+  constructor(message: string, readonly status: number, readonly retryable: boolean) {
+    super(message);
+    this.name = 'AIProviderError';
   }
 }
 
@@ -34,82 +55,75 @@ export function maskKey(key?: string | null): string {
   if (!key) return '';
   const trimmed = key.trim();
   if (trimmed.length <= 8) return '••••••••';
-  const prefix = trimmed.slice(0, 6);
-  const suffix = trimmed.slice(-4);
-  return `${prefix}••••••••${suffix}`;
+  return `${trimmed.slice(0, 6)}••••••••${trimmed.slice(-4)}`;
 }
+
+const CREDIT_PHRASES = [
+  'requires more credits',
+  'account balance is too low',
+  'insufficient credits',
+  'resource has been exhausted',
+  'resource_exhausted',
+  'balance is too low',
+  'ran out of cred',
+  'out of credits',
+  'quota',
+];
 
 export function isCreditsOrQuotaError(status: number, messageOrBody: string): boolean {
   if (status === 402) return true;
   const lower = (messageOrBody || '').toLowerCase();
-  if (status === 429) {
-    if (
-      lower.includes('credit') ||
-      lower.includes('quota') ||
-      lower.includes('resource has been exhausted') ||
-      lower.includes('resource_exhausted') ||
-      lower.includes('rate limit') ||
-      lower.includes('balance') ||
-      lower.includes('exceeded') ||
-      lower.includes('too low')
-    ) {
-      return true;
-    }
-  }
-  return (
-    lower.includes('requires more credits') ||
-    lower.includes('account balance is too low') ||
-    lower.includes('insufficient credits') ||
-    lower.includes('resource has been exhausted') ||
-    lower.includes('resource_exhausted') ||
-    lower.includes('balance is too low') ||
-    lower.includes('ran out of cred')
-  );
+  if (status === 429 && /credit|quota|balance|exhausted|too low/.test(lower)) return true;
+  return CREDIT_PHRASES.slice(0, -1).some(p => lower.includes(p));
 }
 
 export function isCreditsExhaustedError(error: unknown): boolean {
   if (!error) return false;
   if (error instanceof AICreditsExhaustedError) return true;
   if (typeof error === 'object' && error !== null) {
-    if ('code' in error && (error as any).code === 'AI_CREDITS_EXHAUSTED') return true;
-    if ('isCreditsExhausted' in error && (error as any).isCreditsExhausted === true) return true;
-    if ('status' in error && (error as any).status === 402) return true;
+    const e = error as Record<string, unknown>;
+    if (e.code === 'AI_CREDITS_EXHAUSTED' || e.isCreditsExhausted === true) return true;
   }
   const msg = String(error instanceof Error ? error.message : error).toLowerCase();
-  return (
-    msg.includes('requires more credits') ||
-    msg.includes('account balance is too low') ||
-    msg.includes('insufficient credits') ||
-    msg.includes('resource has been exhausted') ||
-    msg.includes('resource_exhausted') ||
-    msg.includes('ai_credits_exhausted') ||
-    msg.includes('ran out of cred') ||
-    msg.includes('out of credits') ||
-    (msg.includes('402') && msg.includes('openrouter')) ||
-    (msg.includes('429') && (msg.includes('gemini') || msg.includes('quota')))
-  );
+  return CREDIT_PHRASES.some(p => msg.includes(p)) || msg.includes('ai_credits_exhausted');
 }
 
 export function formatAIErrorResponse(error: unknown, fallbackMessage = 'Failed to execute AI request') {
-  const isCredits = isCreditsExhaustedError(error);
-  if (isCredits) {
+  if (isCreditsExhaustedError(error)) {
     return {
       response: {
-        error: 'AI service ran out of credits or quota limit reached. Please add your own OpenRouter or Gemini API key in Settings to continue.',
+        error:
+          'AI service ran out of credits or quota limit reached. Please add your own OpenRouter or Gemini API key in Settings to continue.',
         code: 'AI_CREDITS_EXHAUSTED',
         isCreditsExhausted: true,
       },
       status: 402,
     };
   }
+  if (error instanceof AIQuotaError) {
+    return {
+      response: { error: error.message, code: error.code, isCreditsExhausted: false },
+      status: error.status,
+    };
+  }
+  // Never leak raw provider bodies to the client.
+  const isTimeout = error instanceof Error && /timed out|timeout|aborted/i.test(error.message);
   return {
     response: {
-      error: error instanceof Error ? error.message : fallbackMessage,
-      code: 'AI_ERROR',
+      error: isTimeout ? 'The AI provider took too long to respond. Please try again.' : fallbackMessage,
+      code: isTimeout ? 'AI_TIMEOUT' : 'AI_ERROR',
       isCreditsExhausted: false,
     },
-    status: 500,
+    status: isTimeout ? 504 : 500,
   };
+}
+
+/** Thrown by the usage guard when a plan limit or rate limit is hit. */
+export class AIQuotaError extends Error {
+  constructor(message: string, readonly code: 'RATE_LIMITED' | 'PLAN_LIMIT', readonly status = 429) {
+    super(message);
+    this.name = 'AIQuotaError';
+  }
 }
 
 export interface Tool {
@@ -121,15 +135,32 @@ export interface Tool {
   };
 }
 
+export interface AIMessage {
+  role: 'system' | 'user' | 'assistant';
+  content: string;
+}
+
+export interface AIUsageContext {
+  userId: string;
+  route: string;
+}
+
 export interface AICallOptions {
   systemPrompt: string;
-  userPrompt: string;
+  /** Single-turn user prompt. Ignored when `messages` is given. */
+  userPrompt?: string;
+  /** Multi-turn conversation (without the system prompt). */
+  messages?: AIMessage[];
   jsonMode?: boolean;
   maxTokens?: number;
   temperature?: number;
   tier?: ModelTier;
   tools?: Tool[];
   toolChoice?: 'auto' | 'none' | { type: 'function'; function: { name: string } };
+  timeoutMs?: number;
+  signal?: AbortSignal;
+  /** When set, the call is written to usage_log (fire-and-forget). */
+  usage?: AIUsageContext;
   customKeys?: {
     openRouterApiKey?: string;
     geminiApiKey?: string;
@@ -151,7 +182,6 @@ export async function getEffectiveApiKeys(customKeys?: { openRouterApiKey?: stri
   let openRouterKey = customKeys?.openRouterApiKey?.trim();
   let geminiKey = customKeys?.geminiApiKey?.trim();
 
-  // If in Next.js server context, dynamically inspect headers and cookies
   if (!openRouterKey || !geminiKey) {
     try {
       const { cookies, headers } = await import('next/headers');
@@ -159,20 +189,14 @@ export async function getEffectiveApiKeys(customKeys?: { openRouterApiKey?: stri
       const headerList = await headers();
 
       if (!openRouterKey) {
-        const hKey = headerList.get('x-openrouter-key');
-        const cKey = cookieStore.get('user_openrouter_key')?.value;
-        if (hKey?.trim()) openRouterKey = hKey.trim();
-        else if (cKey?.trim()) openRouterKey = cKey.trim();
+        openRouterKey =
+          headerList.get('x-openrouter-key')?.trim() || cookieStore.get('user_openrouter_key')?.value?.trim() || undefined;
       }
-
       if (!geminiKey) {
-        const hKey = headerList.get('x-gemini-key');
-        const cKey = cookieStore.get('user_gemini_key')?.value;
-        if (hKey?.trim()) geminiKey = hKey.trim();
-        else if (cKey?.trim()) geminiKey = cKey.trim();
+        geminiKey = headerList.get('x-gemini-key')?.trim() || cookieStore.get('user_gemini_key')?.value?.trim() || undefined;
       }
     } catch {
-      // In non-request contexts (build, background jobs), safely continue
+      // Outside a request (build, background job): env keys only.
     }
   }
 
@@ -182,367 +206,369 @@ export async function getEffectiveApiKeys(customKeys?: { openRouterApiKey?: stri
   const effectiveOpenRouterKey = openRouterKey || defaultOpenRouterKey;
   const effectiveGeminiKey = geminiKey || defaultGeminiKey;
 
-  const isUserOpenRouter = Boolean(openRouterKey && openRouterKey !== defaultOpenRouterKey);
-  const isUserGemini = Boolean(geminiKey && geminiKey !== defaultGeminiKey);
-
   return {
     openRouterKey: effectiveOpenRouterKey,
     geminiKey: effectiveGeminiKey,
-    isUserOpenRouter,
-    isUserGemini,
+    isUserOpenRouter: Boolean(openRouterKey && openRouterKey !== defaultOpenRouterKey),
+    isUserGemini: Boolean(geminiKey && geminiKey !== defaultGeminiKey),
     hasAnyKey: Boolean(effectiveOpenRouterKey || effectiveGeminiKey),
   };
 }
 
-export async function callAI(options: AICallOptions): Promise<AIResponse> {
-  const { openRouterKey, geminiKey, isUserOpenRouter, isUserGemini } = await getEffectiveApiKeys(options.customKeys);
-  const modelName = MODELS[options.tier || 'fast'];
+function buildMessages(options: AICallOptions): AIMessage[] {
+  const convo = options.messages?.length
+    ? options.messages.filter(m => m.role !== 'system')
+    : [{ role: 'user' as const, content: options.userPrompt ?? '' }];
+  return [{ role: 'system', content: options.systemPrompt }, ...convo];
+}
 
-  let openRouterFailedWithCredits = false;
-  let openRouterErrorDetails = '';
+function sleep(ms: number) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
 
-  // 1. Try OpenRouter if key is present
-  if (openRouterKey) {
-    const headers = {
-      Authorization: `Bearer ${openRouterKey}`,
-      'Content-Type': 'application/json',
-      'HTTP-Referer': process.env.NEXT_PUBLIC_APP_URL || 'https://notestamp.com',
-      'X-Title': 'LearnLoop',
-    };
+function backoffMs(attempt: number, retryAfterHeader?: string | null): number {
+  const retryAfter = Number(retryAfterHeader);
+  if (Number.isFinite(retryAfter) && retryAfter > 0) return Math.min(retryAfter * 1000, 8000);
+  return Math.min(500 * 2 ** attempt, 4000) + Math.floor(Math.random() * 250);
+}
 
-    const body = {
-      model: modelName,
-      messages: [
-        { role: 'system', content: options.systemPrompt },
-        { role: 'user', content: options.userPrompt },
-      ],
-      temperature: options.temperature ?? 0.7,
-      max_tokens: options.maxTokens ?? 1024,
-      ...(options.jsonMode && { response_format: { type: 'json_object' } }),
-      ...(options.tools && { tools: options.tools, tool_choice: options.toolChoice || 'auto' }),
-    };
+function attemptSignal(timeoutMs: number, outer?: AbortSignal): AbortSignal {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  return outer ? AbortSignal.any([outer, timeout]) : timeout;
+}
 
+function recordUsage(options: AICallOptions, result: AIResponse, startedAt: number) {
+  if (!options.usage) return;
+  void import('@/lib/db/usage')
+    .then(({ logUsage }) =>
+      logUsage({
+        userId: options.usage!.userId,
+        route: options.usage!.route,
+        model: result.model,
+        inputTokens: result.inputTokens,
+        outputTokens: result.outputTokens,
+        cached: result.cached,
+        durationMs: Date.now() - startedAt,
+      })
+    )
+    .catch(() => {});
+}
+
+/** One OpenRouter request with retries for transient failures. */
+async function openRouterRequest(
+  key: string,
+  body: Record<string, unknown>,
+  options: AICallOptions,
+  timeoutMs: number
+): Promise<Response> {
+  let lastError: AIProviderError | null = null;
+
+  for (let attempt = 0; attempt <= MAX_RETRIES; attempt += 1) {
+    if (options.signal?.aborted) throw new Error('Request aborted');
+    let response: Response;
     try {
-      let response = await fetch(OPENROUTER_URL, {
+      response = await fetch(OPENROUTER_URL, {
         method: 'POST',
-        headers,
+        headers: {
+          Authorization: `Bearer ${key}`,
+          'Content-Type': 'application/json',
+          'HTTP-Referer': process.env.NEXT_PUBLIC_APP_URL || 'https://notestamp.com',
+          'X-Title': 'LearnLoop',
+        },
         body: JSON.stringify(body),
+        signal: attemptSignal(timeoutMs, options.signal),
       });
-
-      if (!response.ok) {
-        const errorText = await response.text().catch(() => '');
-        console.warn(`OpenRouter primary failed (${response.status}): ${errorText.slice(0, 200)}`);
-
-        if (response.status === 402 || isCreditsOrQuotaError(response.status, errorText)) {
-          openRouterFailedWithCredits = true;
-          openRouterErrorDetails = errorText;
-        } else {
-          // Attempt OpenRouter fallback model
-          console.warn(`Attempting OpenRouter fallback model (${MODELS.fallback})...`);
-          response = await fetch(OPENROUTER_URL, {
-            method: 'POST',
-            headers,
-            body: JSON.stringify({ ...body, model: MODELS.fallback }),
-          });
-
-          if (!response.ok) {
-            const fallbackErrorText = await response.text().catch(() => '');
-            if (response.status === 402 || isCreditsOrQuotaError(response.status, fallbackErrorText)) {
-              openRouterFailedWithCredits = true;
-              openRouterErrorDetails = fallbackErrorText;
-            }
-          }
-        }
-      }
-
-      if (response.ok) {
-        const data = await response.json();
-        const content = data.choices[0]?.message?.content || '';
-        const usage = data.usage || {};
-
-        return {
-          content,
-          model: data.model || modelName,
-          inputTokens: usage.prompt_tokens || 0,
-          outputTokens: usage.completion_tokens || 0,
-          cached: !!(usage.cache_read_input_tokens),
-        };
-      }
     } catch (err) {
-      console.warn('OpenRouter request network error:', err);
+      if (options.signal?.aborted) throw err;
+      const timedOut = err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
+      lastError = new AIProviderError(timedOut ? 'OpenRouter request timed out' : 'OpenRouter network error', 0, true);
+      if (attempt < MAX_RETRIES) await sleep(backoffMs(attempt));
+      continue;
     }
+
+    if (response.ok) return response;
+
+    const text = await response.text().catch(() => '');
+    if (isCreditsOrQuotaError(response.status, text)) {
+      throw new AICreditsExhaustedError();
+    }
+    const retryable = response.status === 429 || response.status >= 500;
+    lastError = new AIProviderError(`OpenRouter ${response.status}: ${text.slice(0, 300)}`, response.status, retryable);
+    if (!retryable) throw lastError;
+    if (attempt < MAX_RETRIES) await sleep(backoffMs(attempt, response.headers.get('retry-after')));
   }
 
-  // 2. Fallback to direct Gemini API
-  if (geminiKey) {
-    console.warn('Attempting direct Gemini API fallback...');
-    try {
-      return await callGeminiFallback(options, geminiKey);
-    } catch (geminiError) {
-      console.error('Gemini fallback also failed:', geminiError);
-      const isGeminiQuota = isCreditsOrQuotaError(429, String(geminiError));
-      if (openRouterFailedWithCredits || isGeminiQuota) {
-        const isUser = isUserOpenRouter || isUserGemini;
-        throw new AICreditsExhaustedError(
-          isUser
-            ? 'Your configured API key ran out of credits or quota limit reached. Please update your API key in Settings.'
-            : 'AI service ran out of credits or quota limit reached. Please add your own OpenRouter or Gemini API key in Settings to continue.'
-        );
+  throw lastError ?? new AIProviderError('OpenRouter request failed', 0, true);
+}
+
+async function callOpenRouter(options: AICallOptions, key: string, model: string): Promise<AIResponse> {
+  const tier = options.tier || 'fast';
+  const body = {
+    model,
+    messages: buildMessages(options),
+    temperature: options.temperature ?? 0.4,
+    max_tokens: options.maxTokens ?? 1024,
+    ...(options.jsonMode && { response_format: { type: 'json_object' } }),
+    ...(options.tools && { tools: options.tools, tool_choice: options.toolChoice || 'auto' }),
+  };
+  const response = await openRouterRequest(key, body, options, options.timeoutMs ?? DEFAULT_TIMEOUT_MS[tier]);
+  const data = await response.json();
+
+  // OpenRouter can return HTTP 200 with an error object.
+  if (data?.error) {
+    const message = String(data.error.message || data.error);
+    if (isCreditsOrQuotaError(Number(data.error.code) || 0, message)) throw new AICreditsExhaustedError();
+    throw new AIProviderError(`OpenRouter error: ${message.slice(0, 300)}`, Number(data.error.code) || 500, true);
+  }
+
+  const choice = data?.choices?.[0];
+  if (!choice) throw new AIProviderError('OpenRouter returned no choices', 502, true);
+  const usage = data.usage || {};
+  return {
+    content: choice.message?.content || '',
+    model: data.model || model,
+    inputTokens: usage.prompt_tokens || 0,
+    outputTokens: usage.completion_tokens || 0,
+    cached: Boolean(usage.prompt_tokens_details?.cached_tokens || usage.cache_read_input_tokens),
+  };
+}
+
+export async function callAI(options: AICallOptions): Promise<AIResponse> {
+  const startedAt = Date.now();
+  const { openRouterKey, geminiKey, isUserOpenRouter, isUserGemini } = await getEffectiveApiKeys(options.customKeys);
+  const primary = MODELS[options.tier || 'fast'];
+  let creditsExhausted = false;
+  let lastError: unknown = null;
+
+  if (openRouterKey) {
+    for (const model of primary === MODELS.fallback ? [primary] : [primary, MODELS.fallback]) {
+      try {
+        const result = await callOpenRouter(options, openRouterKey, model);
+        recordUsage(options, result, startedAt);
+        return result;
+      } catch (err) {
+        if (options.signal?.aborted) throw err;
+        lastError = err;
+        if (err instanceof AICreditsExhaustedError) {
+          creditsExhausted = true;
+          break;
+        }
+        console.warn(`[ai] ${model} failed:`, err instanceof Error ? err.message : err);
       }
-      throw geminiError;
     }
   }
 
-  // 3. If OpenRouter specifically ran out of credits and no Gemini succeeded
-  if (openRouterFailedWithCredits) {
+  if (geminiKey) {
+    try {
+      const result = await callGemini(options, geminiKey);
+      recordUsage(options, result, startedAt);
+      return result;
+    } catch (err) {
+      lastError = err;
+      if (isCreditsOrQuotaError(429, String(err))) creditsExhausted = true;
+      console.warn('[ai] Gemini fallback failed:', err instanceof Error ? err.message : err);
+    }
+  }
+
+  if (creditsExhausted) {
     throw new AICreditsExhaustedError(
-      isUserOpenRouter
-        ? 'Your configured OpenRouter key ran out of credits. Please top up or add a Google Gemini API key in Settings.'
-        : 'AI service ran out of credits. Please add your own OpenRouter or Gemini API key in Settings to continue.'
+      isUserOpenRouter || isUserGemini
+        ? 'Your configured API key ran out of credits or hit its quota. Please update your API key in Settings.'
+        : undefined
     );
   }
-
-  throw new Error('No AI provider available or configured. Please add your own OpenRouter or Gemini API key in Settings.');
+  if (lastError) throw lastError;
+  throw new Error('No AI provider is configured. Add an OpenRouter or Gemini API key in Settings.');
 }
 
 export async function callAIStreaming(
   options: AICallOptions,
   onChunk: (chunk: string) => void
 ): Promise<AIResponse> {
+  const startedAt = Date.now();
   const { openRouterKey, geminiKey, isUserOpenRouter, isUserGemini } = await getEffectiveApiKeys(options.customKeys);
-  const modelName = MODELS[options.tier || 'fast'];
-
-  let openRouterFailedWithCredits = false;
+  const tier = options.tier || 'fast';
+  let creditsExhausted = false;
+  let lastError: unknown = null;
 
   if (openRouterKey) {
-    const headers = {
-      Authorization: `Bearer ${openRouterKey}`,
-      'Content-Type': 'application/json',
-      'HTTP-Referer': process.env.NEXT_PUBLIC_APP_URL || 'https://notestamp.com',
-      'X-Title': 'LearnLoop',
-    };
+    for (const model of [MODELS[tier], MODELS.fallback]) {
+      let emitted = false;
+      try {
+        const response = await openRouterRequest(
+          openRouterKey,
+          {
+            model,
+            messages: buildMessages(options),
+            temperature: options.temperature ?? 0.4,
+            max_tokens: options.maxTokens ?? 1024,
+            stream: true,
+            stream_options: { include_usage: true },
+          },
+          options,
+          options.timeoutMs ?? DEFAULT_TIMEOUT_MS[tier]
+        );
+        if (!response.body) throw new AIProviderError('OpenRouter stream had no body', 502, true);
 
-    try {
-      const response = await fetch(OPENROUTER_URL, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          model: modelName,
-          messages: [
-            { role: 'system', content: options.systemPrompt },
-            { role: 'user', content: options.userPrompt },
-          ],
-          temperature: options.temperature ?? 0.7,
-          max_tokens: options.maxTokens ?? 1024,
-          stream: true,
-          ...(options.tools && { tools: options.tools, tool_choice: options.toolChoice || 'auto' }),
-        }),
-      });
-
-      if (!response.ok) {
-        const errorText = await response.text().catch(() => '');
-        console.warn(`OpenRouter streaming failed (${response.status}): ${errorText.slice(0, 200)}`);
-        if (response.status === 402 || isCreditsOrQuotaError(response.status, errorText)) {
-          openRouterFailedWithCredits = true;
-        }
-      } else if (response.body) {
-        let fullContent = '';
+        let content = '';
         let inputTokens = 0;
         let outputTokens = 0;
-
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-
-          const chunk = decoder.decode(value);
-          for (const line of chunk.split('\n')) {
-            if (!line.startsWith('data: ')) continue;
-            const data = line.slice(6).trim();
-            if (data === '[DONE]') continue;
-
-            try {
-              const json = JSON.parse(data);
-              const token = json.choices?.[0]?.delta?.content || '';
-              if (token) {
-                fullContent += token;
-                onChunk(token);
-              }
-              if (json.usage) {
-                inputTokens = json.usage.prompt_tokens || 0;
-                outputTokens = json.usage.completion_tokens || 0;
-              }
-            } catch {
-              // skip malformed SSE chunks
-            }
+        for await (const data of readSseData(response.body)) {
+          if (data === '[DONE]') break;
+          let json: Record<string, any>;
+          try {
+            json = JSON.parse(data);
+          } catch {
+            continue;
+          }
+          if (json.error) throw new AIProviderError(String(json.error.message || 'stream error'), 502, !emitted);
+          const token: string = json.choices?.[0]?.delta?.content || '';
+          if (token) {
+            content += token;
+            emitted = true;
+            onChunk(token);
+          }
+          if (json.usage) {
+            inputTokens = json.usage.prompt_tokens || 0;
+            outputTokens = json.usage.completion_tokens || 0;
           }
         }
-
-        return { content: fullContent, model: modelName, inputTokens, outputTokens, cached: false };
+        const result = { content, model, inputTokens, outputTokens, cached: false };
+        recordUsage(options, result, startedAt);
+        return result;
+      } catch (err) {
+        if (options.signal?.aborted) throw err;
+        // Once tokens reached the user we cannot transparently switch model.
+        if (emitted) throw err;
+        lastError = err;
+        if (err instanceof AICreditsExhaustedError) {
+          creditsExhausted = true;
+          break;
+        }
+        console.warn(`[ai] streaming ${model} failed:`, err instanceof Error ? err.message : err);
       }
-    } catch (err) {
-      console.warn('OpenRouter streaming network error:', err);
     }
   }
 
-  // Fallback to Gemini streaming
   if (geminiKey) {
-    console.warn('OpenRouter streaming unavailable. Attempting direct Gemini API streaming fallback...');
     try {
-      return await callGeminiStreamingFallback(options, onChunk, geminiKey);
-    } catch (geminiError) {
-      console.error('Gemini streaming fallback failed:', geminiError);
-      if (openRouterFailedWithCredits || isCreditsOrQuotaError(429, String(geminiError))) {
-        throw new AICreditsExhaustedError(
-          (isUserOpenRouter || isUserGemini)
-            ? 'Your custom API key ran out of credits or quota limit reached.'
-            : 'AI service ran out of credits or quota limit reached. Please add your own OpenRouter or Gemini API key in Settings to continue.'
-        );
-      }
-      throw geminiError;
+      const result = await callGeminiStreaming(options, onChunk, geminiKey);
+      recordUsage(options, result, startedAt);
+      return result;
+    } catch (err) {
+      lastError = err;
+      if (isCreditsOrQuotaError(429, String(err))) creditsExhausted = true;
     }
   }
 
-  if (openRouterFailedWithCredits) {
+  if (creditsExhausted) {
     throw new AICreditsExhaustedError(
-      'AI service ran out of credits. Please add your own OpenRouter or Gemini API key in Settings to continue.'
+      isUserOpenRouter || isUserGemini ? 'Your configured API key ran out of credits or hit its quota.' : undefined
     );
   }
-
-  throw new Error('AI streaming failed: No available providers or credits.');
+  if (lastError) throw lastError;
+  throw new Error('AI streaming failed: no provider is configured.');
 }
 
-/** Rough per-call cost estimate for dashboards. */
+/** Rough per-call cost estimate for dashboards (USD). */
 export function estimateCost(model: string, inputTokens: number, outputTokens: number): number {
   const pricing: Record<string, { input: number; output: number }> = {
-    [MODELS.budget]: { input: 0.10 / 1e6, output: 0.40 / 1e6 },
-    [MODELS.fast]:   { input: 0.14 / 1e6, output: 0.28 / 1e6 },
-    [MODELS.mid]:    { input: 1.00 / 1e6, output: 5.00 / 1e6 },
-    [MODELS.smart]:  { input: 3.00 / 1e6, output: 15.0 / 1e6 },
+    [MODELS.budget]: { input: 0.1 / 1e6, output: 0.4 / 1e6 },
+    [MODELS.fast]: { input: 0.3 / 1e6, output: 2.5 / 1e6 },
+    [MODELS.mid]: { input: 1.0 / 1e6, output: 5.0 / 1e6 },
+    [MODELS.smart]: { input: 3.0 / 1e6, output: 15.0 / 1e6 },
   };
   const rates = pricing[model] || { input: 0.5 / 1e6, output: 1.5 / 1e6 };
   return inputTokens * rates.input + outputTokens * rates.output;
 }
 
-/**
- * Direct Google Gemini API fallback
- */
-async function callGeminiFallback(options: AICallOptions, explicitKey?: string): Promise<AIResponse> {
-  const apiKey = explicitKey || process.env.GEMINI_API_KEY;
-  if (!apiKey) throw new Error('GEMINI_API_KEY is not configured for fallback');
+/* ─── Gemini (direct) ─────────────────────────────────────────────────── */
 
-  const geminiModel = process.env.GEMINI_MODEL || 'gemini-2.0-flash';
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:generateContent?key=${apiKey}`;
+function geminiModel(): string {
+  const configured = process.env.GEMINI_MODEL || 'gemini-2.0-flash';
+  // GEMINI_MODEL is sometimes set to an OpenRouter id like "google/gemini-x".
+  return configured.replace(/^google\//, '');
+}
 
-  const body = {
+function geminiBody(options: AICallOptions) {
+  const convo = buildMessages(options).filter(m => m.role !== 'system');
+  return {
     systemInstruction: { parts: [{ text: options.systemPrompt }] },
-    contents: [{ role: 'user', parts: [{ text: options.userPrompt }] }],
+    contents: convo.map(m => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] })),
     generationConfig: {
-      temperature: options.temperature ?? 0.7,
+      temperature: options.temperature ?? 0.4,
       maxOutputTokens: options.maxTokens ?? 1024,
       ...(options.jsonMode && { responseMimeType: 'application/json' }),
     },
-  };
-
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Gemini API error (${response.status}): ${errorText}`);
-  }
-
-  const data = await response.json();
-  const content = data.candidates?.[0]?.content?.parts?.[0]?.text || '';
-  const usage = data.usageMetadata || {};
-
-  return {
-    content,
-    model: `${geminiModel} (fallback)`,
-    inputTokens: usage.promptTokenCount || 0,
-    outputTokens: usage.candidatesTokenCount || 0,
-    cached: false,
   };
 }
 
-async function callGeminiStreamingFallback(
+async function callGemini(options: AICallOptions, apiKey: string): Promise<AIResponse> {
+  const model = geminiModel();
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      body: JSON.stringify(geminiBody(options)),
+      signal: attemptSignal(options.timeoutMs ?? DEFAULT_TIMEOUT_MS[options.tier || 'fast'], options.signal),
+    }
+  );
+  if (!response.ok) {
+    const errorText = await response.text().catch(() => '');
+    throw new Error(`Gemini API error (${response.status}): ${errorText.slice(0, 300)}`);
+  }
+  const data = await response.json();
+  const parts: Array<{ text?: string }> = data.candidates?.[0]?.content?.parts || [];
+  const usage = data.usageMetadata || {};
+  return {
+    content: parts.map(p => p.text || '').join(''),
+    model: `${model} (direct)`,
+    inputTokens: usage.promptTokenCount || 0,
+    outputTokens: usage.candidatesTokenCount || 0,
+    cached: Boolean(usage.cachedContentTokenCount),
+  };
+}
+
+async function callGeminiStreaming(
   options: AICallOptions,
   onChunk: (chunk: string) => void,
-  explicitKey?: string
+  apiKey: string
 ): Promise<AIResponse> {
-  const apiKey = explicitKey || process.env.GEMINI_API_KEY;
-  if (!apiKey) throw new Error('GEMINI_API_KEY is not configured for fallback');
-
-  const geminiModel = process.env.GEMINI_MODEL || 'gemini-2.0-flash';
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${geminiModel}:streamGenerateContent?alt=sse&key=${apiKey}`;
-
-  const body = {
-    systemInstruction: { parts: [{ text: options.systemPrompt }] },
-    contents: [{ role: 'user', parts: [{ text: options.userPrompt }] }],
-    generationConfig: {
-      temperature: options.temperature ?? 0.7,
-      maxOutputTokens: options.maxTokens ?? 1024,
-      ...(options.jsonMode && { responseMimeType: 'application/json' }),
-    },
-  };
-
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`Gemini Streaming API error (${response.status}): ${errorText}`);
+  const model = geminiModel();
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+      body: JSON.stringify(geminiBody(options)),
+      signal: attemptSignal(options.timeoutMs ?? DEFAULT_TIMEOUT_MS[options.tier || 'fast'], options.signal),
+    }
+  );
+  if (!response.ok || !response.body) {
+    const errorText = await response.text().catch(() => '');
+    throw new Error(`Gemini streaming error (${response.status}): ${errorText.slice(0, 300)}`);
   }
 
-  let fullContent = '';
+  let content = '';
   let inputTokens = 0;
   let outputTokens = 0;
-
-  if (response.body) {
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-
-      const chunk = decoder.decode(value);
-      for (const line of chunk.split('\n')) {
-        if (!line.startsWith('data: ')) continue;
-        const dataStr = line.slice(6).trim();
-        if (!dataStr) continue;
-
-        try {
-          const json = JSON.parse(dataStr);
-          const token = json.candidates?.[0]?.content?.parts?.[0]?.text || '';
-          if (token) {
-            fullContent += token;
-            onChunk(token);
-          }
-          if (json.usageMetadata) {
-            inputTokens = json.usageMetadata.promptTokenCount || 0;
-            outputTokens = json.usageMetadata.candidatesTokenCount || 0;
-          }
-        } catch {
-          // Ignore parse errors on partial chunks
-        }
+  for await (const data of readSseData(response.body)) {
+    try {
+      const json = JSON.parse(data);
+      const parts: Array<{ text?: string }> = json.candidates?.[0]?.content?.parts || [];
+      const token = parts.map(p => p.text || '').join('');
+      if (token) {
+        content += token;
+        onChunk(token);
       }
+      if (json.usageMetadata) {
+        inputTokens = json.usageMetadata.promptTokenCount || 0;
+        outputTokens = json.usageMetadata.candidatesTokenCount || 0;
+      }
+    } catch {
+      // ignore keep-alives and partial frames
     }
   }
-
-  return {
-    content: fullContent,
-    model: `${geminiModel} (fallback)`,
-    inputTokens,
-    outputTokens,
-    cached: false,
-  };
+  return { content, model: `${model} (direct)`, inputTokens, outputTokens, cached: false };
 }
