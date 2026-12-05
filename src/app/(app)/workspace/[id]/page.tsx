@@ -1,8 +1,11 @@
 'use client';
 
-import { use, useEffect, useState } from 'react';
+import { use, useCallback, useEffect, useState } from 'react';
 import { useAuth } from '@clerk/nextjs';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { AssistantPanel } from '@/components/assistant/AssistantPanel';
+import type { ParsedCitation } from '@/lib/citations';
 import { Workspace } from '@/lib/db/workspaces';
 import { Source } from '@/lib/db/sources';
 
@@ -13,6 +16,8 @@ export default function WorkspaceDetailPage({ params }: { params: Promise<{ id: 
   const [sources, setSources] = useState<Source[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const router = useRouter();
+  const [chatOpen, setChatOpen] = useState(false);
   const [progressMap, setProgressMap] = useState<Record<string, { doneChunks:number; totalChunks:number; donePages:number; totalPages:number; doneTopics:number; totalTopics:number; pct:number }>>({});
 
   useEffect(() => {
@@ -84,8 +89,20 @@ export default function WorkspaceDetailPage({ params }: { params: Promise<{ id: 
     );
   }
 
+  const readyCount = sources.filter(s => s.status === 'ready').length;
+
   return (
     <div className="p-8 bg-[#0F1115] min-h-screen text-[#F5F6F8]" style={{ fontFamily: "Geist, 'Inter', sans-serif" }}>
+      {chatOpen && (
+        <WorkspaceChatDrawer workspaceId={id} title={workspace.title} onClose={() => setChatOpen(false)} onOpenCitation={(c) => {
+          if (!c.sourceId) return;
+          const q = new URLSearchParams();
+          if (typeof c.timeSeconds === 'number') q.set('t', String(Math.floor(c.timeSeconds)));
+          if (c.pageStart) q.set('page', String(c.pageStart));
+          if (typeof c.chunkIndex === 'number') q.set('chunk', String(c.chunkIndex));
+          router.push(`/learn/${id}/${c.sourceId}${q.toString() ? `?${q}` : ''}`);
+        }} />
+      )}
       {/* Header */}
       <div className="mb-8 flex items-start justify-between">
         <div>
@@ -108,12 +125,23 @@ export default function WorkspaceDetailPage({ params }: { params: Promise<{ id: 
             })()}
           </div>
         </div>
-        <Link
-          href={`/import?workspace=${id}`}
-          className="rounded-[14px] bg-[#7C5CFF] px-5 py-2.5 text-white font-bold hover:bg-[#7C5CFF]/90 transition-colors shadow-sm"
-        >
-          Add Source
-        </Link>
+        <div className="flex items-center gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={() => setChatOpen(true)}
+            disabled={readyCount === 0}
+            title={readyCount === 0 ? 'Add a source first' : 'Ask questions answered from every source in this notebook'}
+            className="rounded-[14px] border border-[#7C5CFF]/40 bg-[#7C5CFF]/10 px-5 py-2.5 text-[#C9BCFF] font-bold hover:bg-[#7C5CFF]/20 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            ✦ Ask across all sources
+          </button>
+          <Link
+            href={`/import?workspace=${id}`}
+            className="rounded-[14px] bg-[#7C5CFF] px-5 py-2.5 text-white font-bold hover:bg-[#7C5CFF]/90 transition-colors shadow-sm"
+          >
+            Add Source
+          </Link>
+        </div>
       </div>
 
       {/* Sources Grid */}
@@ -175,6 +203,53 @@ export default function WorkspaceDetailPage({ params }: { params: Promise<{ id: 
           )})}
         </div>
       )}
+    </div>
+  );
+}
+
+function WorkspaceChatDrawer({
+  workspaceId,
+  title,
+  onClose,
+  onOpenCitation,
+}: {
+  workspaceId: string;
+  title: string;
+  onClose: () => void;
+  onOpenCitation: (c: ParsedCitation) => void;
+}) {
+  const handleKey = useCallback((e: KeyboardEvent) => {
+    if (e.key === 'Escape') onClose();
+  }, [onClose]);
+  useEffect(() => {
+    window.addEventListener('keydown', handleKey);
+    return () => window.removeEventListener('keydown', handleKey);
+  }, [handleKey]);
+
+  return (
+    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label="Notebook tutor">
+      <button type="button" aria-label="Close" className="absolute inset-0 bg-black/50" onClick={onClose} />
+      <div className="relative h-full w-full max-w-[480px] flex flex-col border-l border-[#252B36] bg-[#151922] shadow-2xl">
+        <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-[#252B36] shrink-0">
+          <div className="min-w-0">
+            <p className="text-[10px] font-extrabold uppercase tracking-[0.14em] text-[#7C5CFF]">Notebook tutor</p>
+            <p className="text-sm font-bold text-[#F5F6F8] truncate">{title}</p>
+          </div>
+          <button type="button" onClick={onClose} className="text-[#A2A8B5] hover:text-white text-lg leading-none px-2" aria-label="Close">
+            ×
+          </button>
+        </div>
+        <div className="flex-1 min-h-0">
+          <AssistantPanel
+            contextType="workspace"
+            contextId={workspaceId}
+            mode="teacher"
+            modes={['teacher']}
+            sourceTitle={title}
+            onCitationClick={onOpenCitation}
+          />
+        </div>
+      </div>
     </div>
   );
 }

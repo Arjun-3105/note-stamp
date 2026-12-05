@@ -9,7 +9,8 @@ import { Source } from '@/lib/db/sources';
 import { Workspace } from '@/lib/db/workspaces';
 import { SourceViewer } from '@/components/learn/SourceViewer';
 import { AssistantPanel, MODE_META } from '@/components/assistant/AssistantPanel';
-import type { AssistantMode, FocusTopic, RoadmapNodeInfo } from '@/components/assistant/AssistantPanel';
+import type { AssistantMode, FocusTopic, RoadmapNodeInfo, PendingPrompt } from '@/components/assistant/AssistantPanel';
+import { StudyGuidePanel, type StudyGuideJump } from '@/components/assistant/StudyGuidePanel';
 import { TopicRoadmap } from '@/components/learn/TopicRoadmap';
 import type { RoadmapNode, RoadmapEdge } from '@/components/learn/TopicRoadmap';
 import { LearningMapView } from '@/components/learn/LearningMapView';
@@ -50,7 +51,7 @@ const SOURCE_META: Record<string, { icon: string; label: string; color: string }
   github:  { icon: '⊞', label: 'GitHub',   color: '#10b981' },
 };
 
-const TABS = ['Learn', 'Notes', 'Flashcards', 'Quiz', 'Practice', 'Sandbox', 'Math'];
+const TABS = ['Learn', 'Guide', 'Notes', 'Flashcards', 'Quiz', 'Practice', 'Sandbox', 'Math'];
 
 export default function SourceDetailPage({
   params,
@@ -79,13 +80,33 @@ export default function SourceDetailPage({
   const sourcePanelRef = useRef<any>(null);
   const sourceViewerRef = useRef<any>(null);
 
+  const [pendingPrompt, setPendingPrompt] = useState<PendingPrompt | null>(null);
+
+  /** Move the source viewer to a passage: video time first, then page, then chunk. */
+  const jumpTo = useCallback((target: { timeSeconds?: number; page?: number; chunkIndex?: number }) => {
+    const apply = (attempt = 0) => {
+      const viewer = sourceViewerRef.current;
+      if (!viewer) {
+        if (attempt < 20) setTimeout(() => apply(attempt + 1), 100);
+        return;
+      }
+      if (typeof target.timeSeconds === 'number') viewer.seekTo(target.timeSeconds);
+      else if (target.page) viewer.goToPage(target.page);
+      if (typeof target.chunkIndex === 'number' && !target.page) viewer.goToChunk(target.chunkIndex);
+    };
+    setSourceOpen(true);
+    apply();
+  }, []);
+
   const handleCitationClick = useCallback((citation: ParsedCitation) => {
-    if (!sourceViewerRef.current) return;
-    if (citation.pageStart) {
-      sourceViewerRef.current.goToPage(citation.pageStart);
-    } else if (citation.chunkIndex !== undefined) {
-      sourceViewerRef.current.goToChunk(citation.chunkIndex);
-    }
+    if (citation.sourceId && citation.sourceId !== sourceId) return;
+    jumpTo({ timeSeconds: citation.timeSeconds, page: citation.pageStart, chunkIndex: citation.chunkIndex });
+  }, [jumpTo, sourceId]);
+
+  const askTutor = useCallback((text: string) => {
+    setAiMode('teacher');
+    setAiOpen(true);
+    setPendingPrompt({ text, nonce: Date.now() });
   }, []);
 
   // Roadmap
@@ -96,6 +117,23 @@ export default function SourceDetailPage({
   const [isDetailedRoadmap, setIsDetailedRoadmap] = useState(false);
   const [roadmapError, setRoadmapError] = useState<{ message: string; isCreditsExhausted: boolean } | null>(null);
   const [showApiKeyModal, setShowApiKeyModal] = useState(false);
+
+  // Deep links from workspace chat citations: /learn/{ws}/{source}?t=…&page=…&chunk=…
+  const deepLinkApplied = useRef(false);
+  useEffect(() => {
+    if (!source || deepLinkApplied.current) return;
+    deepLinkApplied.current = true;
+    const q = new URLSearchParams(window.location.search);
+    const num = (key: string) => {
+      const v = q.get(key);
+      const n = v === null ? NaN : Number(v);
+      return Number.isFinite(n) && n >= 0 ? n : undefined;
+    };
+    const target = { timeSeconds: num('t'), page: num('page') || undefined, chunkIndex: num('chunk') };
+    if (target.timeSeconds !== undefined || target.page !== undefined || target.chunkIndex !== undefined) {
+      jumpTo(target);
+    }
+  }, [source, jumpTo]);
 
   // Close mode menu on outside click
   useEffect(() => {
@@ -629,12 +667,21 @@ export default function SourceDetailPage({
               </div>
             )}
 
+            {/* ── STUDY GUIDE ── */}
+            {activeTab === 'Guide' && (
+              <StudyGuidePanel
+                sourceId={source.$id}
+                onJump={(t: StudyGuideJump) => jumpTo({ timeSeconds: t.timeSeconds, page: t.page, chunkIndex: t.chunkIndex })}
+                onAsk={askTutor}
+              />
+            )}
+
             {/* ── FLASHCARDS / QUIZ / PRACTICE ── */}
             {activeTab === 'Flashcards' && <FlashcardsView sourceId={source.$id} />}
             {activeTab === 'Quiz' && <QuizView sourceId={source.$id} workspaceId={id} />}
             {activeTab === 'Practice' && <PracticeView sourceId={source.$id} />}
 
-            {!['Learn', 'Notes', 'Sandbox', 'Math', 'Flashcards', 'Quiz', 'Practice'].includes(activeTab) && (
+            {!TABS.includes(activeTab) && (
               <div className="bg-[#151922] rounded-[20px] p-12 text-center border border-[#252B36] max-w-md mx-auto mt-4 space-y-3">
                 <div className="text-3xl">✦</div>
                 <h3 className="text-base font-bold text-[#F5F6F8]">{activeTab}</h3>
@@ -686,6 +733,7 @@ export default function SourceDetailPage({
                   setAiMode('teacher');
                 }}
                 onCitationClick={handleCitationClick}
+                pendingPrompt={pendingPrompt}
               />
             </Panel>
           </>

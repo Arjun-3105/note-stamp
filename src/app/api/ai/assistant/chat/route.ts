@@ -1,169 +1,204 @@
-import { NextRequest, NextResponse } from 'next/server';
+/**
+ * POST /api/ai/assistant/chat — grounded tutor chat.
+ *
+ * Request (JSON):
+ *   { message, contextType, contextId, mode, style?, focusTopic?: {label, description?}, sessionId? }
+ *
+ * Response: application/x-ndjson, one JSON event per line:
+ *   {"type":"meta","sessionId":"…","citations":[{n,label,sourceId,chunkIndex,…}]}
+ *   {"type":"token","text":"…"}            (many)
+ *   {"type":"done","messageId":"…"}        or
+ *   {"type":"error","message":"…","code":"AI_CREDITS_EXHAUSTED"?}
+ *
+ * Errors before streaming starts (auth, validation, access, plan limits) are
+ * ordinary JSON responses with a non-2xx status.
+ */
+import { NextRequest, NextResponse, after } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
-import {
-  findOrCreateChatSession,
-  type ContextType,
-  type AssistantMode,
-} from '@/lib/db/chat-sessions';
-import {
-  getModeConfig,
-  buildAssistantContext,
-  createSystemPrompt,
-} from '@/lib/assistant';
-import { callAIStreaming, isCreditsExhaustedError, type Tool } from '@/lib/ai';
-import { checkAssistantRateLimit } from '@/lib/ratelimit';
-import { addMessage } from '@/lib/db/chat-sessions';
+import { z } from 'zod';
+import { callAIStreaming, formatAIErrorResponse, isCreditsExhaustedError } from '@/lib/ai';
+import { guardAI } from '@/lib/ai-guard';
 import { verifyContextAccess } from '@/lib/auth/workspace';
-import { TOOLS, handleToolCall } from '@/lib/assistant/tools';
+import {
+  addMessage,
+  findOrCreateChatSession,
+  listRecentMessages,
+  type AssistantMode,
+  type ContextType,
+} from '@/lib/db/chat-sessions';
+import { buildTutorSystemPrompt, ASSISTANT_MODE_IDS } from '@/lib/assistant/modes';
+import { buildTutorContext } from '@/lib/assistant/context-builder';
+import { condenseQuery, maybeRefreshSummary, toModelMessages, HISTORY_TURNS } from '@/lib/assistant/history';
+import { CHAT_STREAM_CONTENT_TYPE, encodeEvent, type ChatStreamEvent } from '@/lib/assistant/stream-protocol';
 
 export const runtime = 'nodejs';
+export const maxDuration = 60;
 
-function getToolsForContext(contextType: ContextType): Tool[] {
-  if (contextType === 'source') {
-    return TOOLS;
-  }
-  return [];
-}
+const Body = z.object({
+  message: z.string().trim().min(1).max(8000),
+  contextType: z.enum(['source', 'workspace', 'quiz', 'roadmap', 'problem']),
+  contextId: z.string().uuid(),
+  mode: z.enum(ASSISTANT_MODE_IDS as [AssistantMode, ...AssistantMode[]]),
+  style: z.enum(['socratic', 'direct']).optional(),
+  focusTopic: z
+    .object({ label: z.string().trim().min(1).max(200), description: z.string().max(2000).optional() })
+    .nullish(),
+  sessionId: z.string().uuid().optional(),
+});
 
 export async function POST(req: NextRequest) {
-  try {
-    const { userId } = await auth();
-    if (!userId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+  const { userId } = await auth();
+  if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const rateLimit = await checkAssistantRateLimit(userId);
-    if (!rateLimit.success) {
-      return NextResponse.json(
-        { error: 'Rate limit exceeded', code: 'rate_limited', retryAfter: rateLimit.reset },
-        { status: 429 }
-      );
-    }
-
-    const { message, contextType, contextId, mode, focusTopic } = await req.json();
-
-    if (!message || !contextType || !contextId || !mode) {
-      return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
-    }
-
-    try {
-      await verifyContextAccess(contextType as ContextType, contextId, userId);
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'Access denied';
-      return NextResponse.json({ error: errorMessage }, { status: 403 });
-    }
-
-    const session = await findOrCreateChatSession(
-      userId,
-      contextType as ContextType,
-      contextId,
-      mode as AssistantMode
-    );
-
-    const context = await buildAssistantContext(contextType as ContextType, contextId, userId, message);
-
-    const modeConfig = getModeConfig(mode as AssistantMode);
-    let basePrompt = modeConfig.systemPrompt(context.content);
-
-    if (focusTopic) {
-      basePrompt = `${basePrompt}\n\n⚠️ IMPORTANT: The student has selected the topic "${focusTopic.label}" from the roadmap. Focus your teaching on this concept specifically. ${focusTopic.description ? `Context: ${focusTopic.description}` : ''}`;
-    }
-
-    if (contextType === 'source') {
-      basePrompt = `${basePrompt}\n\nGrounding rule: use the provided source chunks as the primary evidence. If the source chunks do not contain enough evidence, say what is missing instead of inventing details. Reference page or chunk labels for specific claims when available.
-
-CITATION FORMAT: When citing a source chunk, include the chunk label in square brackets at the end of the relevant sentence, e.g.:
-"This concept is explained in the text [Section: Introduction | Page 1-2 | Chunk 1] and further elaborated in [Section: Core Concepts | Page 3-5 | Chunk 4]."
-Use EXACTLY the labels provided in the context chunks.
-
-TOOLS: You have access to tools. Use them when:
-- verify_math_step: Student asks about a math step or you need to verify algebraic equivalence
-- retrieve_source_chunks: Need more context from the source to answer a question
-- sandbox_execute: Student asks to run code (note: actual execution is in Sandbox tab)`;
-    }
-
-    const systemPrompt = createSystemPrompt(basePrompt, context);
-    const tools = getToolsForContext(contextType as ContextType);
-
-    const encoder = new TextEncoder();
-    const stream = new ReadableStream({
-      async start(controller) {
-        try {
-          let fullResponse = '';
-          let messages = [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: message },
-          ];
-          let toolCallCount = 0;
-          const maxToolCalls = 3;
-
-          while (toolCallCount < maxToolCalls) {
-            let toolCalls: Array<{ id: string; name: string; arguments: string }> = [];
-            let responseContent = '';
-
-            await callAIStreaming(
-              { 
-                systemPrompt, 
-                userPrompt: message, 
-                tier: 'fast', 
-                maxTokens: 800,
-                tools,
-                toolChoice: 'auto',
-              },
-              (chunk: string) => {
-                fullResponse += chunk;
-                responseContent += chunk;
-                controller.enqueue(encoder.encode(chunk));
-              }
-            );
-
-            // Check for tool calls in the response (simplified parsing for streaming)
-            // For full tool support, we'd need to parse the streamed tool_calls
-            // For now, we'll do a second non-streaming pass if tool calls detected
-            break; // Simplified: just do one pass for now
-
-            // TODO: Full tool calling loop:
-            // 1. Parse tool calls from responseContent
-            // 2. For each tool call: execute via handleToolCall
-            // 3. Append tool results to messages
-            // 4. Loop back to call AI again
-          }
-
-          void Promise.all([
-            addMessage(session.$id, 'user', message, mode as AssistantMode, 'text'),
-            addMessage(session.$id, 'assistant', fullResponse, mode as AssistantMode, 'text'),
-          ]).catch(err => console.error('[chat] Failed to save messages:', err));
-
-          controller.close();
-        } catch (error) {
-          console.error('[chat] Stream error:', error);
-          if (isCreditsExhaustedError(error)) {
-            controller.enqueue(
-              encoder.encode(
-                '\n\n⚠️ **AI Ran Out of Credits**: The AI service has exhausted its quota or credits. Please add your own OpenRouter or Gemini API key in **Settings → AI & Keys** to continue.'
-              )
-            );
-          } else {
-            controller.enqueue(
-              encoder.encode(
-                '\n\n⚠️ An error occurred while generating AI response. Please try again.'
-              )
-            );
-          }
-          controller.close();
-        }
-      },
-    });
-
-    return new NextResponse(stream, {
-      headers: {
-        'Content-Type': 'text/event-stream',
-        'Cache-Control': 'no-cache, no-transform',
-        Connection: 'keep-alive',
-      },
-    });
-  } catch (error) {
-    console.error('[chat] Error:', error);
-    return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+  const parsed = Body.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) {
+    return NextResponse.json({ error: 'Invalid request', issues: parsed.error.flatten().fieldErrors }, { status: 400 });
   }
+  const body = parsed.data;
+  const contextType = body.contextType as ContextType;
+
+  try {
+    await verifyContextAccess(contextType, body.contextId, userId);
+  } catch {
+    return NextResponse.json({ error: 'Not found' }, { status: 404 });
+  }
+
+  const guard = await guardAI(userId, 'assistant');
+  if (!guard.ok) return guard.response;
+
+  let session;
+  let history;
+  let context;
+  try {
+    session = await findOrCreateChatSession(userId, contextType, body.contextId, body.mode, body.sessionId);
+    history = await listRecentMessages(session, HISTORY_TURNS);
+    const query = await condenseQuery(body.message, history, {
+      userId,
+      focus: body.focusTopic?.label,
+      signal: req.signal,
+    });
+    context = await buildTutorContext({ contextType, contextId: body.contextId, userId, query });
+    await addMessage(session.$id, 'user', body.message, body.mode, 'text', { userId });
+  } catch (error) {
+    console.error('[assistant/chat] setup failed', error);
+    const { response, status } = formatAIErrorResponse(error, 'Could not prepare the tutor. Please try again.');
+    return NextResponse.json(response, { status });
+  }
+
+  const systemPrompt = buildTutorSystemPrompt({
+    mode: body.mode,
+    style: body.style,
+    context: context.content,
+    focusTopic: body.focusTopic,
+    conversationSummary: session.summary,
+  });
+  const messages = [...toModelMessages(history), { role: 'user' as const, content: body.message }];
+  const sessionRef = session;
+  const citations = context.citations;
+
+  const upstream = new AbortController();
+  const onClientAbort = () => upstream.abort();
+  req.signal.addEventListener('abort', onClientAbort, { once: true });
+
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const encoder = new TextEncoder();
+      let open = true;
+      const send = (event: ChatStreamEvent) => {
+        if (!open) return;
+        try {
+          controller.enqueue(encoder.encode(encodeEvent(event)));
+        } catch {
+          open = false;
+        }
+      };
+
+      send({ type: 'meta', sessionId: sessionRef.$id, citations });
+
+      let full = '';
+      try {
+        await callAIStreaming(
+          {
+            systemPrompt,
+            messages,
+            tier: body.mode === 'problem_solver' ? 'mid' : 'fast',
+            maxTokens: 900,
+            temperature: 0.4,
+            timeoutMs: 45_000,
+            signal: upstream.signal,
+            usage: { userId, route: 'assistant/chat' },
+          },
+          chunk => {
+            full += chunk;
+            send({ type: 'token', text: chunk });
+          }
+        );
+
+        const usedCitations = citations.filter(c => full.includes(`[${c.n}]`));
+        const messageId = full.trim()
+          ? await addMessage(sessionRef.$id, 'assistant', full, body.mode, 'text', {
+              userId,
+              citations: usedCitations,
+            }).catch(e => {
+              console.warn('[assistant/chat] saving reply failed', e);
+              return undefined;
+            })
+          : undefined;
+        send({ type: 'done', messageId });
+      } catch (error) {
+        const aborted = upstream.signal.aborted;
+        if (full.trim()) {
+          // Keep what the learner already saw, so history stays consistent.
+          await addMessage(sessionRef.$id, 'assistant', full + (aborted ? ' …' : ''), body.mode, 'text', {
+            userId,
+            citations: citations.filter(c => full.includes(`[${c.n}]`)),
+          }).catch(() => undefined);
+        }
+        if (!aborted) {
+          console.error('[assistant/chat] stream failed', error);
+          if (isCreditsExhaustedError(error)) {
+            send({
+              type: 'error',
+              code: 'AI_CREDITS_EXHAUSTED',
+              message: 'The AI provider is out of credits. Add your own API key in Settings or try again later.',
+            });
+          } else {
+            const { response } = formatAIErrorResponse(error, 'The tutor could not answer. Please try again.');
+            send({
+              type: 'error',
+              message: String((response as { error?: string }).error ?? 'The tutor could not answer.'),
+              code: (response as { code?: string }).code,
+            });
+          }
+        }
+      } finally {
+        req.signal.removeEventListener('abort', onClientAbort);
+        open = false;
+        try {
+          controller.close();
+        } catch {
+          // already closed by a disconnect
+        }
+      }
+    },
+    cancel() {
+      upstream.abort();
+    },
+  });
+
+  after(async () => {
+    try {
+      await maybeRefreshSummary(sessionRef, userId);
+    } catch (e) {
+      console.warn('[assistant/chat] summary refresh failed', e);
+    }
+  });
+
+  return new Response(stream, {
+    headers: {
+      'Content-Type': CHAT_STREAM_CONTENT_TYPE,
+      'Cache-Control': 'no-cache, no-transform',
+      'X-Accel-Buffering': 'no',
+    },
+  });
 }

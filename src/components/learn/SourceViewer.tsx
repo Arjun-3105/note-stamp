@@ -3,6 +3,7 @@
 import React, { useRef, useImperativeHandle, forwardRef, useState, useEffect, useCallback, useMemo } from 'react';
 import YouTube, { YouTubeEvent, YouTubePlayer } from 'react-youtube';
 import { useProgress } from '@/hooks/useProgress';
+import { formatCitationTime } from '@/lib/citations';
 
 export interface SourceViewerProps {
   sourceId?: string;
@@ -24,6 +25,7 @@ export interface SourceViewerHandle {
 }
 
 const CHUNK_BATCH_SIZE = 24;
+const MAX_CHUNK_FETCH = 100;
 
 function extractYouTubeId(url: string) {
   const match = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([a-zA-Z0-9_-]{11})/);
@@ -37,6 +39,8 @@ interface ChunkItem {
   pageEnd?: number;
   sectionTitle?: string;
   headingPath?: string[];
+  startSeconds?: number;
+  endSeconds?: number;
 }
 
 interface SourceContentPreview {
@@ -73,13 +77,62 @@ export const SourceViewer = forwardRef<SourceViewerHandle, SourceViewerProps>(({
 
   const { completedChunks, completedPages, toggleChunk, togglePage, setTotals, progress } = useProgress(sourceId || '', workspaceId || '');
 
+  const pendingSeekRef = useRef<number | null>(null);
+  const pendingChunkRef = useRef<number | null>(null);
+  const [highlightChunk, setHighlightChunk] = useState<number | null>(null);
+  const [activeChunk, setActiveChunk] = useState<number | null>(null);
+  const isPdf = sourceType === 'pdf';
+
+  const seek = useCallback((seconds: number) => {
+    const player = playerRef.current;
+    if (!player) {
+      pendingSeekRef.current = seconds;
+      return;
+    }
+    player.seekTo(Math.max(0, seconds), true);
+    player.playVideo();
+  }, []);
+
+  const goToPdfPage = useCallback((page: number) => {
+    const target = Math.max(1, Math.floor(page));
+    setPdfPage(target);
+    setPageInput(String(target));
+  }, []);
+
+  /** Show a loaded chunk: seek the video, open its PDF page, or scroll to it. */
+  const revealChunk = useCallback((chunk: ChunkItem) => {
+    if (sourceType === 'youtube' && typeof chunk.startSeconds === 'number') seek(chunk.startSeconds);
+    else if (isPdf && chunk.pageStart) goToPdfPage(chunk.pageStart);
+    setHighlightChunk(chunk.chunkIndex);
+    if (!isPdf) {
+      requestAnimationFrame(() => {
+        document.getElementById(`src-chunk-${sourceId}-${chunk.chunkIndex}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    }
+  }, [sourceType, isPdf, seek, goToPdfPage, sourceId]);
+
+  /** Load chunks up to (and a little past) `chunkIndex`, keeping the list contiguous. */
+  const loadThrough = useCallback(async (chunkIndex: number) => {
+    if (!sourceId) return;
+    const offset = chunkList.length;
+    const limit = Math.min(MAX_CHUNK_FETCH, Math.max(CHUNK_BATCH_SIZE, chunkIndex - offset + 4));
+    try {
+      const response = await fetch(`/api/sources/${sourceId}/content?chunkOffset=${offset}&chunkLimit=${limit}`);
+      if (!response.ok) return;
+      const data = await response.json() as SourceContentPreview;
+      setTotalChunks(data.totalChunks ?? 0);
+      const incoming = data.chunks ?? [];
+      setChunkList(prev => {
+        const seen = new Set(prev.map(c => c.chunkIndex));
+        return [...prev, ...incoming.filter(c => !seen.has(c.chunkIndex))];
+      });
+    } catch {
+      pendingChunkRef.current = null;
+    }
+  }, [sourceId, chunkList.length]);
+
   useImperativeHandle(ref, () => ({
-    seekTo: (seconds: number) => {
-      if (playerRef.current) {
-        playerRef.current.seekTo(seconds, true);
-        playerRef.current.playVideo();
-      }
-    },
+    seekTo: seek,
     getCurrentTime: async () => {
       if (playerRef.current) {
         return playerRef.current.getCurrentTime();
@@ -92,18 +145,54 @@ export const SourceViewer = forwardRef<SourceViewerHandle, SourceViewerProps>(({
     pause: () => {
       playerRef.current?.pauseVideo();
     },
-    goToPage: (page: number) => {
-      setPdfPage(page);
-      setPageInput(String(page));
-    },
+    goToPage: goToPdfPage,
     goToChunk: (chunkIndex: number) => {
       const chunk = chunkList.find(c => c.chunkIndex === chunkIndex);
-      if (chunk && chunk.pageStart) {
-        setPdfPage(chunk.pageStart);
-        setPageInput(String(chunk.pageStart));
+      if (chunk) {
+        revealChunk(chunk);
+        return;
       }
+      pendingChunkRef.current = chunkIndex;
+      void loadThrough(chunkIndex);
+    },
+  }), [seek, goToPdfPage, chunkList, revealChunk, loadThrough]);
+
+  // Finish a goToChunk that had to load more chunks first.
+  useEffect(() => {
+    const target = pendingChunkRef.current;
+    if (target === null) return;
+    const chunk = chunkList.find(c => c.chunkIndex === target);
+    if (chunk) {
+      pendingChunkRef.current = null;
+      revealChunk(chunk);
     }
-  }));
+  }, [chunkList, revealChunk]);
+
+  // Fade the highlight after a moment.
+  useEffect(() => {
+    if (highlightChunk === null) return;
+    const t = setTimeout(() => setHighlightChunk(null), 2500);
+    return () => clearTimeout(t);
+  }, [highlightChunk]);
+
+  // Follow the video: mark the transcript passage that is playing.
+  useEffect(() => {
+    if (sourceType !== 'youtube' || chunkList.length === 0) return;
+    const timed = chunkList.filter(c => typeof c.startSeconds === 'number');
+    if (timed.length === 0) return;
+    const interval = setInterval(async () => {
+      const player = playerRef.current;
+      if (!player || player.getPlayerState?.() !== 1) return;
+      const t = await player.getCurrentTime();
+      let current: number | null = null;
+      for (const c of timed) {
+        if ((c.startSeconds as number) <= t) current = c.chunkIndex;
+        else break;
+      }
+      setActiveChunk(current);
+    }, 1000);
+    return () => clearInterval(interval);
+  }, [sourceType, chunkList]);
 
   useEffect(() => {
     if (!checkpoints || checkpoints.length === 0) return;
@@ -129,10 +218,15 @@ export const SourceViewer = forwardRef<SourceViewerHandle, SourceViewerProps>(({
 
   const onReady = (event: YouTubeEvent) => {
     playerRef.current = event.target;
+    if (pendingSeekRef.current !== null) {
+      const seconds = pendingSeekRef.current;
+      pendingSeekRef.current = null;
+      event.target.seekTo(seconds, true);
+    }
   };
 
   const loadSourceContent = useCallback(async (page = 1) => {
-    if (!sourceId || sourceType === 'youtube') return;
+    if (!sourceId) return;
 
     const includeChunks = initializedSourceRef.current !== sourceId;
     setPdfLoading(true);
@@ -165,7 +259,7 @@ export const SourceViewer = forwardRef<SourceViewerHandle, SourceViewerProps>(({
   }, [sourceId, sourceType]);
 
   const loadMoreChunks = useCallback(async () => {
-    if (!sourceId || sourceType === 'youtube' || chunksLoading) return;
+    if (!sourceId || chunksLoading) return;
 
     setChunksLoading(true);
     setContentError(null);
@@ -209,7 +303,8 @@ export const SourceViewer = forwardRef<SourceViewerHandle, SourceViewerProps>(({
   }, [totalChunks, pdfTotalPages, workspaceId, sourceId, setTotals]);
 
   useEffect(() => {
-    if (!sourceId || sourceType === 'youtube') return;
+    if (!sourceId) return;
+    if (sourceType !== 'pdf' && initializedSourceRef.current === sourceId) return;
     loadSourceContent(sourceType === 'pdf' ? pdfPage : 1);
   }, [sourceId, sourceType, pdfPage, loadSourceContent]);
 
@@ -237,28 +332,105 @@ export const SourceViewer = forwardRef<SourceViewerHandle, SourceViewerProps>(({
     if (videoId) {
       return (
         <div className="w-full h-full flex flex-col bg-black relative group">
-          <YouTube
-            videoId={videoId}
-            onReady={onReady}
-            opts={{
-              height: '100%',
-              width: '100%',
-              playerVars: {
-                autoplay: 0,
-                rel: 0,
-                modestbranding: 1,
-                color: 'white',
-              },
-            }}
-            className="w-full h-full [&>iframe]:w-full [&>iframe]:h-full"
-          />
+          <div className="w-full aspect-video shrink-0 bg-black">
+            <YouTube
+              videoId={videoId}
+              onReady={onReady}
+              opts={{
+                height: '100%',
+                width: '100%',
+                playerVars: {
+                  autoplay: 0,
+                  rel: 0,
+                  modestbranding: 1,
+                  color: 'white',
+                },
+              }}
+              className="w-full h-full [&>iframe]:w-full [&>iframe]:h-full"
+            />
+          </div>
+
+          {sourceId && (
+            <div className="flex-1 min-h-0 flex flex-col" style={{ background: '#1c1c1e' }}>
+              <div className="px-4 py-2.5 flex items-center justify-between shrink-0" style={{ borderBottom: '1px solid #252B36' }}>
+                <p className="text-[11px] uppercase tracking-[0.14em] text-[#A2A8B5] font-bold">Transcript</p>
+                {totalChunks > 0 && (
+                  <span className="text-[11px] text-[#A2A8B5]">{chunkList.length}/{totalChunks} passages</span>
+                )}
+              </div>
+              <div className="flex-1 overflow-y-auto px-3 py-3 space-y-2" style={{ scrollbarWidth: 'thin' }}>
+                {!contentPreview && !contentError && <p className="text-xs text-[#A2A8B5] px-1">Loading transcript…</p>}
+                {contentError && <p className="text-xs text-red-400 px-1">{contentError}</p>}
+                {contentPreview && chunkList.length === 0 && !contentError && (
+                  <p className="text-xs text-[#A2A8B5] px-1">No transcript is available for this video yet.</p>
+                )}
+                {chunkList.map(chunk => {
+                  const isActive = activeChunk === chunk.chunkIndex;
+                  const isHighlighted = highlightChunk === chunk.chunkIndex;
+                  const isDone = completedChunks.includes(chunk.chunkIndex);
+                  const timed = typeof chunk.startSeconds === 'number';
+                  return (
+                    <section
+                      key={chunk.chunkIndex}
+                      id={`src-chunk-${sourceId}-${chunk.chunkIndex}`}
+                      className="rounded-[8px] p-3 transition-colors"
+                      style={{
+                        background: isHighlighted ? 'rgba(82,235,207,0.08)' : isActive ? 'rgba(124,92,255,0.08)' : '#151922',
+                        border: `1px solid ${isHighlighted ? 'rgba(82,235,207,0.4)' : isActive ? 'rgba(124,92,255,0.35)' : '#252B36'}`,
+                      }}
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <button
+                          type="button"
+                          disabled={!timed}
+                          onClick={() => timed && seek(chunk.startSeconds as number)}
+                          className="text-[11px] font-bold px-2 py-0.5 rounded-md disabled:cursor-default"
+                          style={{ color: '#52ebcf', background: 'rgba(82,235,207,0.08)' }}
+                          title={timed ? 'Play from here' : undefined}
+                        >
+                          {timed ? `▶ ${formatCitationTime(chunk.startSeconds as number)}` : `Part ${chunk.chunkIndex + 1}`}
+                        </button>
+                        {chunk.sectionTitle && <span className="text-[11px] text-[#A2A8B5] truncate flex-1">{chunk.sectionTitle}</span>}
+                        {workspaceId && (
+                          <button
+                            onClick={() => toggleChunk(chunk.chunkIndex)}
+                            className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold border transition-all ${isDone ? 'bg-[#42C67A] text-white border-[#42C67A]' : 'bg-[#252B36] text-[#A2A8B5] border-[#343B47] hover:border-[#7C5CFF]/40'}`}
+                          >
+                            {isDone ? '✓ Done' : 'Mark done'}
+                          </button>
+                        )}
+                      </div>
+                      <p
+                        className={`text-[13px] leading-6 text-[#D8DBE3] whitespace-pre-wrap ${timed ? 'cursor-pointer' : ''}`}
+                        onClick={() => timed && seek(chunk.startSeconds as number)}
+                      >
+                        {chunk.text}
+                      </p>
+                    </section>
+                  );
+                })}
+                {hasMoreChunks && (
+                  <div className="flex justify-center pt-1">
+                    <button
+                      type="button"
+                      onClick={loadMoreChunks}
+                      disabled={chunksLoading}
+                      className="px-4 py-2 rounded-md text-xs font-semibold disabled:opacity-40"
+                      style={{ background: '#252B36', color: '#F5F6F8', border: '1px solid #343B47' }}
+                    >
+                      {chunksLoading ? 'Loading…' : `Load more (${remainingChunks} remaining)`}
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       );
     }
   }
 
   if ((sourceType === 'pdf' || sourceType === 'url' || sourceType === 'text') && sourceId) {
-    const isPdf = sourceType === 'pdf';
 
     return (
       <div className="w-full h-full overflow-y-auto p-5" style={{ background: '#1c1c1e', scrollbarWidth: 'thin' }}>
@@ -450,8 +622,12 @@ export const SourceViewer = forwardRef<SourceViewerHandle, SourceViewerProps>(({
                 return (
                   <section
                     key={chunk.chunkIndex}
-                    className="rounded-[8px] p-4"
-                    style={{ background: isDone ? '#0f1f14' : '#151922', border: `1px solid ${isDone ? 'rgba(66,198,122,0.3)' : '#252B36'}` }}
+                    id={`src-chunk-${sourceId}-${chunk.chunkIndex}`}
+                    className="rounded-[8px] p-4 transition-colors scroll-mt-48"
+                    style={{
+                      background: highlightChunk === chunk.chunkIndex ? 'rgba(82,235,207,0.08)' : isDone ? '#0f1f14' : '#151922',
+                      border: `1px solid ${highlightChunk === chunk.chunkIndex ? 'rgba(82,235,207,0.4)' : isDone ? 'rgba(66,198,122,0.3)' : '#252B36'}`,
+                    }}
                   >
                     <div className="mb-2 flex items-start justify-between gap-2">
                       <div className="space-y-1">

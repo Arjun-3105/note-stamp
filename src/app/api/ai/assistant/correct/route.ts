@@ -1,155 +1,115 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
-import {
-  findOrCreateChatSession,
-  addMessage,
-  type ContextType,
-  type AssistantMode,
-} from '@/lib/db/chat-sessions';
-import {
-  getModeConfig,
-  buildAssistantContext,
-  createSystemPrompt,
-} from '@/lib/assistant';
-import { callAI, formatAIErrorResponse } from '@/lib/ai';
-import { checkAssistantRateLimit } from '@/lib/ratelimit';
 import { z } from 'zod';
+import { callAI, formatAIErrorResponse } from '@/lib/ai';
+import { guardAI } from '@/lib/ai-guard';
 import { verifyContextAccess } from '@/lib/auth/workspace';
+import { addMessage, findOrCreateChatSession, type ContextType } from '@/lib/db/chat-sessions';
+import { buildTutorContext } from '@/lib/assistant/context-builder';
+import { buildTutorSystemPrompt } from '@/lib/assistant/modes';
+import { parseAiJson } from '@/lib/json';
 
 /**
  * POST /api/ai/assistant/correct
- * Get corrections on notes, answers, or written work
+ * { originalText, contextType, contextId, focusAreas? }
+ * → { original, corrected, feedback, improvements[], sessionId }
+ *
+ * Checks the learner's writing (notes, answers, explanations) against the
+ * source passages most relevant to it.
  */
 
-const CorrectRequestSchema = z.object({
-  originalText: z.string().min(1),
-  contextType: z.enum(['source', 'quiz', 'roadmap', 'problem']),
-  contextId: z.string(),
-  focusAreas: z.array(z.string()).optional(),
+const Body = z.object({
+  originalText: z.string().trim().min(1).max(8000),
+  contextType: z.enum(['source', 'workspace', 'quiz', 'roadmap']),
+  contextId: z.string().uuid(),
+  focusAreas: z.array(z.string().max(100)).max(8).optional(),
 });
 
-type CorrectRequest = z.infer<typeof CorrectRequestSchema>;
-
-interface CorrectionResponse {
-  original: string;
-  corrected: string;
-  feedback: string;
-  improvements: string[];
+interface CorrectionJson {
+  corrected?: string;
+  feedback?: string;
+  improvements?: unknown;
 }
 
 export async function POST(req: NextRequest) {
   try {
     const { userId } = await auth();
-    if (!userId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const rateLimit = await checkAssistantRateLimit(userId);
-    if (!rateLimit.success) {
-      return NextResponse.json(
-        { error: 'Rate limit exceeded', code: 'rate_limited', retryAfter: rateLimit.reset },
-        { status: 429 }
-      );
-    }
+    const parsed = Body.safeParse(await req.json().catch(() => null));
+    if (!parsed.success) return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
+    const { originalText, contextId, focusAreas } = parsed.data;
+    const contextType = parsed.data.contextType as ContextType;
 
-    const body = await req.json();
-    const { originalText, contextType, contextId, focusAreas } = CorrectRequestSchema.parse(body);
-
-    // Verify user has access to this context
     try {
       await verifyContextAccess(contextType, contextId, userId);
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'Access denied';
-      return NextResponse.json({ error: errorMessage }, { status: 403 });
+    } catch {
+      return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
 
-    // Force corrector mode
-    const mode: AssistantMode = 'corrector';
+    const guard = await guardAI(userId, 'assistant');
+    if (!guard.ok) return guard.response;
 
-    // Find or create chat session
-    const session = await findOrCreateChatSession(
-      userId,
-      contextType as ContextType,
+    const session = await findOrCreateChatSession(userId, contextType, contextId, 'corrector');
+    const context = await buildTutorContext({
+      contextType,
       contextId,
-      mode
-    );
+      userId,
+      query: originalText.slice(0, 1500),
+      passageLimit: 6,
+      passageChars: 12_000,
+    });
 
-    // Build context
-    const context = await buildAssistantContext(contextType as ContextType, contextId);
+    const systemPrompt = `${buildTutorSystemPrompt({ mode: 'corrector', context: context.content })}
 
-    // Get corrector mode config
-    const modeConfig = getModeConfig(mode);
-    const systemPrompt = createSystemPrompt(
-      modeConfig.systemPrompt(context.content),
-      context
-    );
+OUTPUT FORMAT: reply with JSON only:
+{"corrected": "the learner's text with errors fixed, same voice and length",
+ "feedback": "2-4 sentences: what was right, what was wrong and why, citing passages as [n]",
+ "improvements": ["one short line per specific change"]}`;
 
-    // Build prompt for correction
-    const focusText = focusAreas && focusAreas.length > 0
-      ? `\n\nPlease focus on these areas: ${focusAreas.join(', ')}`
-      : '';
-
-    const userPrompt = `Please review and correct this work:\n\n"${originalText}"${focusText}\n\nProvide:
-1. The corrected version
-2. Feedback on what was improved
-3. A list of specific improvements made`;
-
-    // Get correction
+    const focus = focusAreas?.length ? `\n\nFocus on: ${focusAreas.join(', ')}` : '';
     const response = await callAI({
       systemPrompt,
-      userPrompt,
-      tier: 'mid', // Use better model for quality corrections
-      maxTokens: 1000,
-      jsonMode: false, // Keep as text for readability
+      userPrompt: `Check this work against the source:\n\n"""${originalText}"""${focus}`,
+      tier: 'mid',
+      maxTokens: 1400,
+      temperature: 0.2,
+      jsonMode: true,
+      usage: { userId, route: 'assistant/correct' },
     });
 
-    // Parse response into structured format
-    let correction: CorrectionResponse = {
+    let json: CorrectionJson = {};
+    try {
+      json = parseAiJson<CorrectionJson>(response.content);
+    } catch {
+      json = { corrected: '', feedback: response.content, improvements: [] };
+    }
+    const correction = {
       original: originalText,
-      corrected: '',
-      feedback: '',
-      improvements: [],
+      corrected: typeof json.corrected === 'string' ? json.corrected : '',
+      feedback: typeof json.feedback === 'string' ? json.feedback : '',
+      improvements: Array.isArray(json.improvements)
+        ? json.improvements.filter((x): x is string => typeof x === 'string').slice(0, 12)
+        : [],
     };
 
-    try {
-      // Simple parsing - try to extract sections
-      const lines = response.content.split('\n');
-      let currentSection = '';
+    const usedCitations = context.citations.filter(c => correction.feedback.includes(`[${c.n}]`));
+    await Promise.all([
+      addMessage(session.$id, 'user', `Please check:\n${originalText}`, 'corrector', 'text', { userId }),
+      addMessage(
+        session.$id,
+        'assistant',
+        [correction.feedback, correction.corrected && `Corrected:\n${correction.corrected}`].filter(Boolean).join('\n\n'),
+        'corrector',
+        'text',
+        { userId, citations: usedCitations }
+      ),
+    ]).catch(err => console.warn('[assistant/correct] saving messages failed', err));
 
-      for (const line of lines) {
-        if (line.includes('corrected') || line.includes('Corrected')) currentSection = 'corrected';
-        else if (line.includes('Feedback') || line.includes('feedback')) currentSection = 'feedback';
-        else if (line.includes('Improvement') || line.includes('improvement')) currentSection = 'improvements';
-        else if (currentSection === 'corrected' && line.trim()) correction.corrected += line + '\n';
-        else if (currentSection === 'feedback' && line.trim()) correction.feedback += line + '\n';
-        else if (currentSection === 'improvements' && line.trim())
-          correction.improvements.push(line.trim().replace(/^[-*]\s*/, ''));
-      }
-    } catch (err) {
-      // Fallback: return full response
-      correction.corrected = response.content;
-    }
-
-    // Save to session async — non-blocking
-    void Promise.all([
-      addMessage(session.$id, 'user', `Correction request: ${originalText.substring(0, 100)}...`, mode, 'text'),
-      addMessage(session.$id, 'assistant', response.content, mode, 'text'),
-    ]).catch(err => console.error('[correct] Failed to save messages:', err));
-
-    return NextResponse.json({
-      ...correction,
-      sessionId: session.$id,
-    });
+    return NextResponse.json({ ...correction, citations: usedCitations, sessionId: session.$id });
   } catch (error) {
-    console.error('Correction error:', error);
-    if (error instanceof z.ZodError) {
-      return NextResponse.json(
-        { error: 'Invalid request', details: error.errors },
-        { status: 400 }
-      );
-    }
-    const { response, status } = formatAIErrorResponse(error, 'Internal server error');
+    console.error('[assistant/correct] error', error);
+    const { response, status } = formatAIErrorResponse(error, 'Could not check your work. Please try again.');
     return NextResponse.json(response, { status });
   }
 }
-

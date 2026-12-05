@@ -1,10 +1,12 @@
 'use client';
 
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { MessageBubble } from './MessageBubble';
+import { MessageBubble, CitedMarkdown } from './MessageBubble';
 import { AssistantInput } from './AssistantInput';
 import type { CorrectionData } from './CorrectionDiff';
+import { useAssistant, type ContextType, type TeachingStyle } from '@/hooks/useAssistant';
+import type { ParsedCitation, StreamCitation } from '@/lib/citations';
 
 export type AssistantMode =
   | 'teacher'
@@ -13,12 +15,7 @@ export type AssistantMode =
   | 'roadmap_guide'
   | 'problem_solver';
 
-export interface ChatMessage {
-  role: 'user' | 'assistant';
-  content: string;
-  timestamp: number;
-  correction?: CorrectionData;
-}
+export type { ChatMessage } from '@/hooks/useAssistant';
 
 export interface FocusTopic {
   id: string;
@@ -33,11 +30,15 @@ export interface RoadmapNodeInfo {
   difficulty?: 'beginner' | 'intermediate' | 'advanced';
 }
 
-import { ParsedCitation } from '@/lib/citations';
+/** A question to send to the tutor from outside the panel (e.g. the study guide). */
+export interface PendingPrompt {
+  text: string;
+  nonce: number;
+}
 
 export interface AssistantPanelProps {
   sourceId?: string;
-  contextType?: 'source' | 'quiz' | 'roadmap' | 'problem';
+  contextType?: 'source' | 'workspace' | 'quiz' | 'roadmap';
   contextId?: string;
   initialMode?: AssistantMode;
   mode?: AssistantMode;
@@ -48,6 +49,9 @@ export interface AssistantPanelProps {
   roadmapNodes?: RoadmapNodeInfo[];
   onSelectNode?: (node: RoadmapNodeInfo) => void;
   onCitationClick?: (citation: ParsedCitation) => void;
+  pendingPrompt?: PendingPrompt | null;
+  /** Modes offered in the tab bar (default: all). */
+  modes?: AssistantMode[];
 }
 
 /* ─── Mode meta ──────────────────────────────────────────────── */
@@ -97,104 +101,142 @@ export const MODE_META: Record<AssistantMode, {
 };
 
 /* ─── Shared streaming chat hook ─────────────────────────────── */
-function useChat(contextId: string | undefined, mode: AssistantMode) {
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+const ChatContextType = createContext<ContextType>('source');
 
-  const sendMessage = useCallback(async (
-    userMessage: string,
-    focusTopic?: FocusTopic | null,
-    extraSystemContext?: string,
-  ) => {
-    if (!userMessage.trim() || !contextId || loading) return;
-
-    const userMsg: ChatMessage = { role: 'user', content: userMessage, timestamp: Date.now() };
-    setMessages(prev => [...prev, userMsg]);
-    setError(null);
-    setLoading(true);
-
-    try {
-      let endpoint = '/api/ai/assistant/chat';
-      let body: Record<string, unknown> = {
-        message: userMessage,
-        contextType: 'source',
-        contextId,
-        mode,
-        focusTopic: focusTopic ?? null,
-        extraSystemContext,
-      };
-
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-
-      if (!response.ok) {
-        const data = await response.json();
-        throw new Error(data.error || 'Failed to get response');
-      }
-      if (!response.body) throw new Error('No response body');
-
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let assistantMessage = '';
-      const ts = Date.now();
-
-      setMessages(prev => [...prev, { role: 'assistant', content: '', timestamp: ts }]);
-
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        assistantMessage += decoder.decode(value, { stream: true });
-        setMessages(prev => {
-          const updated = [...prev];
-          const last = updated[updated.length - 1];
-          if (last.role === 'assistant') {
-            updated[updated.length - 1] = { ...last, content: assistantMessage };
-          }
-          return updated;
-        });
-      }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unknown error');
-    } finally {
-      setLoading(false);
-    }
-  }, [contextId, mode, loading]);
-
-  const clearMessages = useCallback(() => {
-    setMessages([]);
-    setError(null);
-  }, []);
-
-  return { messages, loading, error, sendMessage, clearMessages };
+function useChat(contextId: string | undefined, mode: AssistantMode, style?: TeachingStyle) {
+  const contextType = useContext(ChatContextType);
+  const chat = useAssistant({ contextType, contextId, mode, style });
+  const { sendMessage: send } = chat;
+  const sendMessage = useCallback(
+    (text: string, focusTopic?: FocusTopic | null) => send(text, { focusTopic }),
+    [send]
+  );
+  return {
+    messages: chat.messages,
+    loading: chat.isLoading,
+    waiting: chat.isWaiting,
+    error: chat.error,
+    sendMessage,
+    stop: chat.stop,
+    clearMessages: chat.clearMessages,
+  };
 }
 
+function StopButton({ onClick, color = '#7C5CFF' }: { onClick: () => void; color?: string }) {
+  return (
+    <div className="flex justify-center pb-2">
+      <button
+        type="button"
+        onClick={onClick}
+        className="flex items-center gap-1.5 text-[11px] font-semibold px-3 py-1 rounded-full transition-opacity hover:opacity-80"
+        style={{ color, background: `${color}14`, border: `1px solid ${color}33` }}
+      >
+        <span className="inline-block w-2 h-2 rounded-[2px]" style={{ background: color }} />
+        Stop
+      </button>
+    </div>
+  );
+}
+
+function TypingDots({ color, className = '' }: { color: string; className?: string }) {
+  return (
+    <div className={`flex gap-1.5 items-center px-1 py-2 ${className}`}>
+      {[0, 1, 2].map(i => (
+        <span key={i} className="h-1.5 w-1.5 rounded-full animate-bounce"
+          style={{ background: color, animationDelay: `${i * 120}ms` }} />
+      ))}
+    </div>
+  );
+}
+
+interface GuideSummary {
+  suggestedQuestions: string[];
+}
+
+/** Suggested questions from the source's study guide (fetched once per source). */
+function useSuggestedQuestions(sourceId: string | undefined) {
+  const [questions, setQuestions] = useState<string[]>([]);
+  useEffect(() => {
+    if (!sourceId) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let tries = 0;
+    const load = async () => {
+      try {
+        const res = await fetch(`/api/sources/${sourceId}/guide`);
+        if (!res.ok) return;
+        const data = (await res.json()) as { guide: GuideSummary | null; pending?: boolean };
+        if (cancelled) return;
+        if (data.guide) setQuestions((data.guide.suggestedQuestions ?? []).slice(0, 4));
+        else if (data.pending && tries++ < 4) timer = setTimeout(load, 20_000);
+      } catch {
+        // suggestions are optional
+      }
+    };
+    load();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [sourceId]);
+  return questions;
+}
+
+const WORKSPACE_STARTERS = [
+  'What are the main ideas across my sources?',
+  'Where do my sources agree or disagree?',
+  'What should I study first?',
+];
+
 /* ─── Teacher mode panel ─────────────────────────────────────── */
+const STYLE_KEY = 'learnloop.tutorStyle';
+
 function TeacherPanel({
   contextId,
   focusTopic,
   sourceTitle,
   onCitationClick,
+  pendingPrompt,
 }: {
   contextId?: string;
   focusTopic?: FocusTopic | null;
   sourceTitle?: string;
   onCitationClick?: (citation: ParsedCitation) => void;
+  pendingPrompt?: PendingPrompt | null;
 }) {
-  const { messages, loading, error, sendMessage } = useChat(contextId, 'teacher');
+  const contextType = useContext(ChatContextType);
+  const [style, setStyle] = useState<TeachingStyle>('direct');
+  useEffect(() => {
+    const saved = typeof window !== 'undefined' ? window.localStorage.getItem(STYLE_KEY) : null;
+    if (saved === 'socratic' || saved === 'direct') setStyle(saved);
+  }, []);
+  const chooseStyle = (next: TeachingStyle) => {
+    setStyle(next);
+    try { window.localStorage.setItem(STYLE_KEY, next); } catch {}
+  };
+
+  const { messages, loading, waiting, error, sendMessage, stop } = useChat(contextId, 'teacher', style);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const suggested = useSuggestedQuestions(contextType === 'source' ? contextId : undefined);
+  const starters = contextType === 'workspace' ? WORKSPACE_STARTERS : suggested;
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }, [messages]);
 
+  // Questions sent from outside the panel (study guide, learning map).
+  const lastNonce = useRef<number | null>(null);
+  useEffect(() => {
+    if (!pendingPrompt || pendingPrompt.nonce === lastNonce.current) return;
+    lastNonce.current = pendingPrompt.nonce;
+    void sendMessage(pendingPrompt.text, focusTopic);
+  }, [pendingPrompt, sendMessage, focusTopic]);
+
   const quickPrompts = [
-    { label: 'Give me a hint', icon: '💡' },
+    { label: 'Explain it more simply', icon: '💡' },
     { label: 'Use an analogy', icon: '🔗' },
     { label: 'Show an example', icon: '✦' },
+    { label: 'Quiz me on this', icon: '?' },
   ];
 
   // Track progress in conversation
@@ -203,56 +245,95 @@ function TeacherPanel({
 
   return (
     <div className="h-full flex flex-col" style={{ background: '#151922' }}>
+      {/* Teaching style */}
+      <div className="px-4 pt-2 pb-1 flex items-center justify-between shrink-0">
+        <span className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#A2A8B5]">Style</span>
+        <div className="flex rounded-full p-0.5" style={{ background: '#0F1115', border: '1px solid #252B36' }}>
+          {([
+            ['direct', 'Explain', 'Clear explanations with citations'],
+            ['socratic', 'Socratic', 'Guides you with questions instead of giving answers'],
+          ] as const).map(([value, label, title]) => (
+            <button
+              key={value}
+              type="button"
+              title={title}
+              onClick={() => chooseStyle(value)}
+              className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full transition-colors"
+              style={{
+                background: style === value ? 'rgba(124,92,255,0.18)' : 'transparent',
+                color: style === value ? '#B9A8FF' : '#A2A8B5',
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
       {/* Messages */}
       <div className="flex-1 overflow-y-auto px-4 pb-3 space-y-3 min-h-0" style={{ scrollbarWidth: 'none' }}>
         {messages.length === 0 && !loading && (
-          <div className="flex flex-col items-center justify-center py-12 gap-3">
+          <div className="flex flex-col items-center justify-center py-8 gap-3">
             <div className="w-14 h-14 rounded-2xl flex items-center justify-center text-2xl"
               style={{ background: 'rgba(124,92,255,0.1)', border: '1px solid rgba(124,92,255,0.2)' }}>
               👨‍🏫
             </div>
             <p className="text-[#A2A8B5] text-xs text-center leading-relaxed px-2">
-              Ask about {focusTopic?.label || sourceTitle || 'this source'} when you're ready.
+              {contextType === 'workspace'
+                ? 'Ask anything across all the sources in this notebook. Answers cite the passage they come from.'
+                : `Ask about ${focusTopic?.label || sourceTitle || 'this source'}. Answers cite the passage they come from.`}
             </p>
+            {starters.length > 0 && (
+              <div className="w-full space-y-1.5 pt-1">
+                {starters.map(q => (
+                  <button
+                    key={q}
+                    type="button"
+                    onClick={() => sendMessage(q, focusTopic)}
+                    disabled={!contextId}
+                    className="w-full text-left text-[12px] leading-snug px-3 py-2 rounded-xl transition-colors hover:bg-[#7C5CFF14] disabled:opacity-40"
+                    style={{ color: '#C5C9D3', background: '#0F1115', border: '1px solid #252B36' }}
+                  >
+                    {q}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
         {messages.map((msg, idx) => (
-          <MessageBubble key={idx} message={msg} accentColor="#7C5CFF" onCitationClick={onCitationClick} />
+          <MessageBubble key={msg.id ?? idx} message={msg} accentColor="#7C5CFF" onCitationClick={onCitationClick} />
         ))}
-        {loading && (
-          <div className="flex gap-1.5 items-center px-1 py-2 ml-9">
-            {[0, 1, 2].map(i => (
-              <span key={i} className="h-1.5 w-1.5 rounded-full animate-bounce"
-                style={{ background: '#7C5CFF', animationDelay: `${i * 120}ms` }} />
-            ))}
-          </div>
-        )}
+        {waiting && <TypingDots color="#7C5CFF" className="ml-9" />}
         {error && <AssistantErrorMessage error={error} />}
         <div ref={messagesEndRef} />
       </div>
 
       {/* Quick prompts */}
-      <div className="px-4 pb-2 flex flex-wrap gap-1.5 shrink-0">
-        {quickPrompts.map(p => (
-          <button
-            key={p.label}
-            onClick={() => sendMessage(p.label, focusTopic)}
-            disabled={loading || !contextId}
-            className="text-[11px] px-2.5 py-1 rounded-full font-medium transition-all hover:opacity-80 disabled:opacity-40 flex items-center gap-1"
-            style={{ color: '#7C5CFF', background: 'rgba(124,92,255,0.1)', border: '1px solid rgba(124,92,255,0.2)' }}
-          >
-            <span>{p.icon}</span>
-            {p.label}
-          </button>
-        ))}
-      </div>
+      {messages.length > 0 && (
+        <div className="px-4 pb-2 flex flex-wrap gap-1.5 shrink-0">
+          {quickPrompts.map(p => (
+            <button
+              key={p.label}
+              onClick={() => sendMessage(p.label, focusTopic)}
+              disabled={loading || !contextId}
+              className="text-[11px] px-2.5 py-1 rounded-full font-medium transition-all hover:opacity-80 disabled:opacity-40 flex items-center gap-1"
+              style={{ color: '#7C5CFF', background: 'rgba(124,92,255,0.1)', border: '1px solid rgba(124,92,255,0.2)' }}
+            >
+              <span>{p.icon}</span>
+              {p.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* Input */}
       <div className="px-3 pb-3 shrink-0">
+        {loading && <StopButton onClick={stop} />}
         <AssistantInput
           onSubmit={(m) => sendMessage(m, focusTopic)}
           disabled={loading || !contextId}
-          placeholder="Type your answer…"
+          placeholder={style === 'socratic' ? 'Tell me what you think…' : 'Ask a question…'}
         />
       </div>
 
@@ -307,7 +388,9 @@ function CorrectorPanel({
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const contextType = useContext(ChatContextType);
   const [correction, setCorrection] = useState<CorrectionData | null>(null);
+  const [correctionCitations, setCorrectionCitations] = useState<StreamCitation[]>([]);
   const [textToReview, setTextToReview] = useState(noteContent || '');
   const [activeTab, setActiveTab] = useState<'feedback' | 'evidence'>('feedback');
   const [expandedSection, setExpandedSection] = useState<string | null>(null);
@@ -331,11 +414,12 @@ function CorrectorPanel({
       const res = await fetch('/api/ai/assistant/correct', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ originalText: textToReview, contextType: 'source', contextId }),
+        body: JSON.stringify({ originalText: textToReview, contextType, contextId }),
       });
-      if (!res.ok) throw new Error('Correction failed');
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Could not check your work. Please try again.');
       setCorrection(data);
+      setCorrectionCitations(Array.isArray(data.citations) ? data.citations : []);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unknown error');
     } finally {
@@ -449,7 +533,13 @@ function CorrectorPanel({
             {/* Overall feedback */}
             <div className="rounded-2xl p-3" style={{ background: '#1e2a1e', border: '1px solid #2a3a2a' }}>
               <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#42C67A] mb-1.5">Overall Feedback</p>
-              <p className="text-[13px] text-[#C5C9D3] leading-relaxed">{correction.feedback || 'Great start! Your notes cover the key ideas.'}</p>
+              <div className="text-[13px] text-[#C5C9D3] leading-relaxed">
+                <CitedMarkdown
+                  text={correction.feedback || 'Great start! Your notes cover the key ideas.'}
+                  citations={correctionCitations}
+                  onCitationClick={onCitationClick}
+                />
+              </div>
             </div>
 
             {/* Change summary by category */}
@@ -605,7 +695,7 @@ function RoadmapGuidePanel({
   onSelectNode?: (node: RoadmapNodeInfo) => void;
   onCitationClick?: (citation: ParsedCitation) => void;
 }) {
-  const { messages, loading, error, sendMessage } = useChat(contextId, 'roadmap_guide');
+  const { messages, loading, waiting, error, sendMessage, stop } = useChat(contextId, 'roadmap_guide');
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -661,18 +751,6 @@ function RoadmapGuidePanel({
       {/* Content */}
       <div className="flex-1 overflow-y-auto px-4 pb-3 space-y-4 min-h-0" style={{ scrollbarWidth: 'none' }}>
 
-        {/* AI recommendation bubble */}
-        {messages.length > 0 && (
-          <div className="rounded-2xl p-3" style={{ background: '#1e2a1e', border: '1px solid #2a3a2a' }}>
-            <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#6ee7b7] mb-1">AI Recommendation</p>
-            <p className="text-[12px] text-[#6ee7b7] leading-relaxed">
-              {messages[messages.length - 1]?.role === 'assistant'
-                ? messages[messages.length - 1].content.substring(0, 180) + (messages[messages.length - 1].content.length > 180 ? '…' : '')
-                : 'Based on your source, here\'s what I recommend.'}
-            </p>
-          </div>
-        )}
-
         {loading && messages.length === 0 && (
           <div className="rounded-2xl p-3" style={{ background: '#1e2a1e', border: '1px solid #2a3a2a' }}>
             <div className="flex gap-1.5 items-center">
@@ -711,11 +789,11 @@ function RoadmapGuidePanel({
           </p>
         </div>
 
-        {/* Chat messages after first message */}
-        {messages.slice(1).map((msg, idx) => (
+        {/* Conversation */}
+        {messages.map((msg, idx) => (
           <MessageBubble key={idx} message={msg} accentColor="#3b82f6" onCitationClick={onCitationClick} />
         ))}
-        {loading && messages.length > 0 && (
+        {waiting && messages.length > 0 && (
           <div className="flex gap-1.5 items-center py-2">
             {[0,1,2].map(i => (
               <span key={i} className="h-1.5 w-1.5 rounded-full animate-bounce"
@@ -729,6 +807,7 @@ function RoadmapGuidePanel({
 
       {/* Input */}
       <div className="px-3 pb-3 shrink-0">
+        {loading && <StopButton onClick={stop} color="#3b82f6" />}
         <AssistantInput
           onSubmit={(m) => sendMessage(m)}
           disabled={loading || !contextId}
@@ -751,7 +830,7 @@ function ProblemSolverPanel({
   noteContent?: string;
   onCitationClick?: (citation: ParsedCitation) => void;
 }) {
-  const { messages, loading, error, sendMessage } = useChat(contextId, 'problem_solver');
+  const { messages, loading, waiting, error, sendMessage, stop } = useChat(contextId, 'problem_solver');
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const [scratchpad, setScratchpad] = useState(noteContent || '');
   const [activeStep, setActiveStep] = useState(1);
@@ -791,10 +870,12 @@ function ProblemSolverPanel({
       <div className="flex-1 overflow-y-auto px-4 pb-3 space-y-3 min-h-0" style={{ scrollbarWidth: 'none' }}>
 
         {/* Opening guidance */}
-        {messages.length > 0 && messages[0].role === 'assistant' && (
+        {messages.length > 1 && messages[1].role === 'assistant' && (
           <div className="rounded-2xl p-3" style={{ background: '#1e1a2e', border: '1px solid rgba(168,85,247,0.2)' }}>
             <p className="text-[10px] font-semibold uppercase tracking-[0.12em] text-[#a855f7] mb-1.5">Problem</p>
-            <p className="text-[12px] text-[#C5C9D3] leading-relaxed">{messages[0].content}</p>
+            <div className="text-[12px] text-[#C5C9D3] leading-relaxed">
+              <CitedMarkdown text={messages[1].content} citations={messages[1].citations} onCitationClick={onCitationClick} />
+            </div>
           </div>
         )}
 
@@ -885,12 +966,12 @@ function ProblemSolverPanel({
           </div>
         </div>
 
-        {/* AI guidance messages (after first) */}
-        {messages.slice(1).map((msg, idx) => (
+        {/* AI guidance messages (after the opening exchange) */}
+        {messages.slice(2).map((msg, idx) => (
           <MessageBubble key={idx} message={msg} accentColor="#a855f7" onCitationClick={onCitationClick} />
         ))}
 
-        {loading && messages.length > 0 && (
+        {waiting && messages.length > 0 && (
           <div className="flex gap-1.5 items-center py-2">
             {[0,1,2].map(i => (
               <span key={i} className="h-1.5 w-1.5 rounded-full animate-bounce"
@@ -925,6 +1006,7 @@ function ProblemSolverPanel({
 
       {/* Input */}
       <div className="px-3 pb-3 shrink-0">
+        {loading && <StopButton onClick={stop} color="#a855f7" />}
         <AssistantInput
           onSubmit={(m) => sendMessage(m)}
           disabled={loading || !contextId}
@@ -937,7 +1019,7 @@ function ProblemSolverPanel({
 
 /* ─── Quiz Hint panel ─────────────────────────────────────────── */
 function QuizHintPanel({ contextId, onCitationClick }: { contextId?: string; onCitationClick?: (citation: ParsedCitation) => void }) {
-  const { messages, loading, error, sendMessage } = useChat(contextId, 'quiz_hint');
+  const { messages, loading, waiting, error, sendMessage, stop } = useChat(contextId, 'quiz_hint');
   const messagesEndRef = useRef<HTMLDivElement>(null);
   useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
 
@@ -953,8 +1035,8 @@ function QuizHintPanel({ contextId, onCitationClick }: { contextId?: string; onC
             </p>
           </div>
         )}
-        {messages.map((msg, idx) => <MessageBubble key={idx} message={msg} accentColor="#10b981" onCitationClick={onCitationClick} />)}
-        {loading && (
+        {messages.map((msg, idx) => <MessageBubble key={msg.id ?? idx} message={msg} accentColor="#10b981" onCitationClick={onCitationClick} />)}
+        {waiting && (
           <div className="flex gap-1.5 items-center py-2 ml-9">
             {[0, 1, 2].map(i => (
               <span key={i} className="h-1.5 w-1.5 rounded-full animate-bounce"
@@ -966,6 +1048,7 @@ function QuizHintPanel({ contextId, onCitationClick }: { contextId?: string; onC
         <div ref={messagesEndRef} />
       </div>
       <div className="px-3 pb-3 shrink-0">
+        {loading && <StopButton onClick={stop} color="#10b981" />}
         <AssistantInput onSubmit={(m) => sendMessage(m)} disabled={loading || !contextId} placeholder="Describe the question you're stuck on…" />
       </div>
     </div>
@@ -977,17 +1060,20 @@ function ModeTabs({
   mode,
   onModeChange,
   disabled,
+  allowed,
 }: {
   mode: AssistantMode;
   onModeChange: (m: AssistantMode) => void;
   disabled?: boolean;
+  allowed?: AssistantMode[];
 }) {
-  const modes: { value: AssistantMode; label: string; icon: string }[] = [
+  const allModes: { value: AssistantMode; label: string; icon: string }[] = [
     { value: 'teacher', label: 'Teacher', icon: '👨‍🏫' },
     { value: 'corrector', label: 'Corrector', icon: '✏️' },
     { value: 'roadmap_guide', label: 'Roadmap', icon: '🗺️' },
     { value: 'problem_solver', label: 'Problem', icon: '⚡' },
   ];
+  const modes = allowed?.length ? allModes.filter(m => allowed.includes(m.value)) : allModes;
 
   return (
     <div className="flex items-center gap-0.5 px-3 py-2 shrink-0" style={{ borderBottom: '1px solid #252B36' }}>
@@ -1030,6 +1116,8 @@ export function AssistantPanel({
   roadmapNodes,
   onSelectNode,
   onCitationClick,
+  pendingPrompt,
+  modes,
 }: AssistantPanelProps) {
   // Controlled mode from parent; fallback to initialMode for uncontrolled use
   const mode = controlledMode ?? initialMode ?? 'teacher';
@@ -1042,8 +1130,9 @@ export function AssistantPanel({
       className="h-full flex flex-col overflow-hidden"
       style={{ fontFamily: "Geist, 'Inter', sans-serif", background: '#151922' }}
     >
+      <ChatContextType.Provider value={contextType}>
       {/* Mode tabs */}
-      <ModeTabs mode={mode} onModeChange={handleModeChange} />
+      <ModeTabs mode={mode} onModeChange={handleModeChange} allowed={modes} />
 
       {/* Mode-specific panel */}
       <div className="flex-1 min-h-0 overflow-hidden">
@@ -1053,6 +1142,7 @@ export function AssistantPanel({
             focusTopic={focusTopic}
             sourceTitle={sourceTitle}
             onCitationClick={onCitationClick}
+            pendingPrompt={pendingPrompt}
           />
         )}
         {mode === 'corrector' && (
@@ -1082,6 +1172,7 @@ export function AssistantPanel({
           <QuizHintPanel contextId={contextId} onCitationClick={onCitationClick} />
         )}
       </div>
+      </ChatContextType.Provider>
     </div>
   );
 }

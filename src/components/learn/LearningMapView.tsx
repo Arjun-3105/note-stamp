@@ -1,6 +1,9 @@
 'use client';
 
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { readChatStream, type StreamCitation } from '@/lib/assistant/stream-protocol';
+import { stripCitations } from '@/lib/citations';
+import { CitedMarkdown } from '@/components/assistant/MessageBubble';
 
 /* ─────────────────────────────────────── Types ── */
 
@@ -622,67 +625,82 @@ function AIAdvisorSidebar({
   mapType: MapType;
   onSelectNode: (n: MapNode) => void;
 }) {
-  const [messages, setMessages] = useState<{ role: 'ai' | 'user'; text: string }[]>([]);
+  const [messages, setMessages] = useState<{ role: 'ai' | 'user'; text: string; citations?: StreamCitation[] }[]>([]);
   const [loading, setLoading] = useState(false);
   const [input, setInput] = useState('');
   const [tab, setTab] = useState<'guide' | 'chat'>('guide');
   const bottomRef = useRef<HTMLDivElement>(null);
-  const autoStarted = useRef<string>('');
+  const sessionRef = useRef<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+  const loadingRef = useRef(false);
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   const sendToAI = useCallback(async (msg: string) => {
-    if (!sourceId || loading) return;
+    if (!sourceId || loadingRef.current) return;
+    loadingRef.current = true;
+    const controller = new AbortController();
+    abortRef.current = controller;
     setMessages(prev => [...prev, { role: 'user', text: msg }]);
     setLoading(true);
+    let started = false;
     try {
       const res = await fetch('/api/ai/assistant/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           message: msg,
           contextType: 'source',
           contextId: sourceId,
           mode: 'roadmap_guide',
-          focusTopic: selectedNode ? { id: selectedNode.id, label: selectedNode.label } : null,
+          focusTopic: selectedNode ? { label: selectedNode.label.slice(0, 200), description: selectedNode.description?.slice(0, 480) } : null,
+          sessionId: sessionRef.current ?? undefined,
         }),
       });
-      if (!res.ok || !res.body) throw new Error('AI failed');
-
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder();
-      let full = '';
-      setMessages(prev => [...prev, { role: 'ai', text: '' }]);
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        full += decoder.decode(value, { stream: true });
-        setMessages(prev => {
-          const a = [...prev];
-          a[a.length - 1] = { role: 'ai', text: full };
-          return a;
-        });
+      if (!res.ok || !res.body) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "Couldn't reach AI. Try again.");
       }
-    } catch {
-      setMessages(prev => [...prev, { role: 'ai', text: "Couldn't reach AI. Try again." }]);
+
+      let citations: StreamCitation[] = [];
+      const result = await readChatStream(res.body, {
+        onMeta: meta => {
+          sessionRef.current = meta.sessionId;
+          citations = meta.citations ?? [];
+        },
+        onToken: (_t, full) => {
+          setMessages(prev => {
+            const a = [...prev];
+            if (!started) {
+              started = true;
+              return [...a, { role: 'ai', text: full, citations }];
+            }
+            a[a.length - 1] = { role: 'ai', text: full, citations };
+            return a;
+          });
+        },
+      });
+      if (result.error) throw new Error(result.error.message);
+    } catch (e) {
+      if (!controller.signal.aborted) {
+        const text = e instanceof Error ? e.message : "Couldn't reach AI. Try again.";
+        setMessages(prev => [...prev, { role: 'ai', text }]);
+      }
     } finally {
+      loadingRef.current = false;
       setLoading(false);
     }
-  }, [sourceId, selectedNode, loading]);
+  }, [sourceId, selectedNode]);
 
-  // Auto-start per mapType
-  useEffect(() => {
-    const key = `${mapType}-${nodes.length}`;
-    if (!sourceId || autoStarted.current === key || nodes.length === 0) return;
-    autoStarted.current = key;
-    setMessages([]);
+  const requestRecommendations = useCallback(() => {
+    if (nodes.length === 0) return;
     const nodeList = nodes.map(n => n.label).join(', ');
-    const msg = mapType === 'source'
+    sendToAI(mapType === 'source'
       ? `I'm looking at the source concept map which has: ${nodeList}. What should I focus on first and why?`
-      : `I'm looking at the prerequisites roadmap which shows I need to know: ${nodeList}. Which of these am I most likely missing and how should I fill the gaps?`;
-    sendToAI(msg);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mapType, nodes.length, sourceId]);
+      : `I'm looking at the prerequisites roadmap which shows I need to know: ${nodeList}. Which of these am I most likely missing and how should I fill the gaps?`);
+  }, [nodes, mapType, sendToAI]);
 
   // Auto-query when node selected
   useEffect(() => {
@@ -708,7 +726,7 @@ function AIAdvisorSidebar({
           style={{ background: 'linear-gradient(135deg,#3b82f6,#6366f1)' }}>✦</div>
         <span className="text-[12px] font-extrabold text-white">AI Guide</span>
         <button className="ml-auto text-[#555] hover:text-white transition-colors"
-          onClick={() => { setMessages([]); autoStarted.current = ''; }}>
+          onClick={() => { abortRef.current?.abort(); setMessages([]); sessionRef.current = null; }}>
           <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
             <polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 .49-3.5"/>
           </svg>
@@ -737,11 +755,34 @@ function AIAdvisorSidebar({
                 <p className="text-[9px] font-bold uppercase tracking-[0.15em] text-[#6ee7b7] mb-1.5">
                   {selectedNode ? `About: ${selectedNode.label}` : 'AI Recommendation'}
                 </p>
-                <p className="text-[11.5px] text-[#6ee7b7] leading-relaxed">
-                  {m.text.substring(0, 240)}{m.text.length > 240 ? '…' : ''}
-                </p>
+                {(() => {
+                  const plain = stripCitations(m.text, m.citations);
+                  return (
+                    <p className="text-[11.5px] text-[#6ee7b7] leading-relaxed">
+                      {plain.substring(0, 240)}{plain.length > 240 ? '…' : ''}
+                    </p>
+                  );
+                })()}
+                {m.text.length > 240 && (
+                  <button onClick={() => setTab('chat')} className="mt-1.5 text-[10.5px] font-semibold text-[#6ee7b7] hover:underline">
+                    Read full answer →
+                  </button>
+                )}
               </div>
             ))}
+
+            {!loading && messages.filter(m => m.role === 'ai').length === 0 && nodes.length > 0 && (
+              <button
+                onClick={requestRecommendations}
+                className="w-full rounded-xl p-3 text-left transition-all hover:opacity-90"
+                style={{ background: '#1e2a1e', border: '1px solid #2a3a2a' }}
+              >
+                <p className="text-[9px] font-bold uppercase tracking-[0.15em] text-[#6ee7b7] mb-1">AI Recommendation</p>
+                <p className="text-[11.5px] text-[#6ee7b7] leading-relaxed">
+                  {mapType === 'source' ? 'Get a suggested order for these concepts →' : 'Find which prerequisites I am missing →'}
+                </p>
+              </button>
+            )}
 
             {loading && messages.filter(m => m.role === 'ai').length === 0 && (
               <div className="rounded-xl p-3" style={{ background: '#1e2a1e', border: '1px solid #2a3a2a' }}>
@@ -817,7 +858,9 @@ function AIAdvisorSidebar({
                   style={m.role === 'user'
                     ? { background: '#1e1e28', color: '#F5F6F8', borderRadius: '14px 14px 4px 14px', border: '1px solid #252B36' }
                     : { background: 'rgba(59,130,246,0.07)', color: '#F5F6F8', borderRadius: '14px 14px 14px 4px', border: '1px solid rgba(59,130,246,0.15)' }}>
-                  <p className="whitespace-pre-wrap break-words">{m.text}</p>
+                  {m.role === 'ai'
+                    ? <div className="[&_.prose]:text-[11.5px]"><CitedMarkdown text={m.text} citations={m.citations} /></div>
+                    : <p className="whitespace-pre-wrap break-words">{m.text}</p>}
                 </div>
               </div>
             ))}

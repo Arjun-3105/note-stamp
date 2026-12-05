@@ -1,106 +1,84 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from '@clerk/nextjs/server';
-import {
-  findOrCreateChatSession,
-  ContextType,
-  AssistantMode,
-} from '@/lib/db/chat-sessions';
-import {
-  getModeConfig,
-  buildAssistantContext,
-  createSystemPrompt,
-} from '@/lib/assistant';
+import { z } from 'zod';
 import { callAI, formatAIErrorResponse } from '@/lib/ai';
+import { guardAI } from '@/lib/ai-guard';
 import { verifyContextAccess } from '@/lib/auth/workspace';
+import { addMessage, findOrCreateChatSession, type ContextType } from '@/lib/db/chat-sessions';
+import { buildTutorContext } from '@/lib/assistant/context-builder';
+import { buildTutorSystemPrompt } from '@/lib/assistant/modes';
 
 /**
  * POST /api/ai/assistant/hint
- * Get a quiz hint without the full answer
+ * { message, contextType: 'quiz'|'source', contextId, questionId?, question? }
+ * → { hint, sessionId }
+ *
+ * Gives one rung of a hint ladder grounded in the source. Never the answer.
  */
+
+const Body = z.object({
+  message: z.string().trim().min(1).max(2000),
+  contextType: z.enum(['quiz', 'source']),
+  contextId: z.string().uuid(),
+  questionId: z.union([z.string(), z.number()]).optional(),
+  /** Question text, when hinting on a quiz that has not been submitted yet. */
+  question: z.string().max(2000).optional(),
+});
+
 export async function POST(req: NextRequest) {
   try {
     const { userId } = await auth();
-    if (!userId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
+    if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const { message, contextType, contextId } = await req.json();
+    const parsed = Body.safeParse(await req.json().catch(() => null));
+    if (!parsed.success) return NextResponse.json({ error: 'Invalid request' }, { status: 400 });
+    const body = parsed.data;
+    const contextType = body.contextType as ContextType;
 
-    // Validate inputs
-    if (!message || !contextType || !contextId) {
-      return NextResponse.json(
-        { error: 'Missing required fields' },
-        { status: 400 }
-      );
-    }
-
-    // Verify user has access to this context
     try {
-      await verifyContextAccess(contextType as ContextType, contextId, userId);
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : 'Access denied';
-      return NextResponse.json({ error: errorMessage }, { status: 403 });
+      await verifyContextAccess(contextType, body.contextId, userId);
+    } catch {
+      return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
 
-    // Force quiz_hint mode
-    const mode: AssistantMode = 'quiz_hint';
+    const guard = await guardAI(userId, 'assistant');
+    if (!guard.ok) return guard.response;
 
-    // Find or create chat session
-    const session = await findOrCreateChatSession(
+    const session = await findOrCreateChatSession(userId, contextType, body.contextId, 'quiz_hint');
+    const context = await buildTutorContext({
+      contextType,
+      contextId: body.contextId,
       userId,
-      contextType as ContextType,
-      contextId,
-      mode
-    );
+      query: [body.question, body.message].filter(Boolean).join(' ').slice(0, 1500),
+      passageLimit: 5,
+      passageChars: 8000,
+    });
 
-    // Build context (should be quiz attempt)
-    const context = await buildAssistantContext(contextType as ContextType, contextId);
+    const target =
+      body.question
+        ? `\n\nThe question they are stuck on:\n${body.question}`
+        : body.questionId !== undefined
+          ? `\n\nThey are stuck on question ${typeof body.questionId === 'number' ? body.questionId + 1 : body.questionId}.`
+          : '';
 
-    // Get hint mode config
-    const modeConfig = getModeConfig(mode);
-    const systemPrompt = createSystemPrompt(
-      modeConfig.systemPrompt(context.content),
-      context
-    );
-
-    // Get hint (non-streaming)
     const response = await callAI({
-      systemPrompt,
-      userPrompt: message,
+      systemPrompt: buildTutorSystemPrompt({ mode: 'quiz_hint', context: context.content }),
+      userPrompt: `${body.message}${target}`,
       tier: 'fast',
-      maxTokens: 500,
+      maxTokens: 350,
+      temperature: 0.4,
+      usage: { userId, route: 'assistant/hint' },
     });
 
-    // Save to session (async, non-blocking)
-    (async () => {
-      try {
-        await (await import('@/lib/db/chat-sessions')).addMessage(
-          session.$id,
-          'user',
-          message,
-          mode,
-          'text'
-        );
-        await (await import('@/lib/db/chat-sessions')).addMessage(
-          session.$id,
-          'assistant',
-          response.content,
-          mode,
-          'text'
-        );
-      } catch (err) {
-        console.error('Failed to save messages:', err);
-      }
-    })();
+    await Promise.all([
+      addMessage(session.$id, 'user', `${body.message}${target}`, 'quiz_hint', 'text', { userId }),
+      addMessage(session.$id, 'assistant', response.content, 'quiz_hint', 'text', { userId }),
+    ]).catch(err => console.warn('[assistant/hint] saving messages failed', err));
 
-    return NextResponse.json({
-      hint: response.content,
-      sessionId: session.$id,
-    });
+    return NextResponse.json({ hint: response.content, sessionId: session.$id });
   } catch (error) {
-    console.error('Hint error:', error);
-    const { response, status } = formatAIErrorResponse(error, 'Failed to generate hint');
+    console.error('[assistant/hint] error', error);
+    const { response, status } = formatAIErrorResponse(error, 'Could not get a hint right now.');
     return NextResponse.json(response, { status });
   }
 }
-

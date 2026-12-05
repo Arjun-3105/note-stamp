@@ -1,183 +1,193 @@
 'use client';
 
 /**
- * useAssistant — client-side state manager for the AI assistant.
- * Manages messages, streaming state, mode switching, and session ID.
- * Wraps fetch calls to /api/ai/assistant/* so components stay thin.
+ * useAssistant — streaming tutor chat for one (context, mode).
+ *
+ * Talks to POST /api/ai/assistant/chat, which answers with an NDJSON event
+ * stream (see src/lib/assistant/stream-protocol.ts). Keeps the server
+ * sessionId across turns, attaches the numbered citations to each assistant
+ * message, and can be stopped mid-answer.
  */
-import { useState, useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { readChatStream, type StreamCitation } from '@/lib/assistant/stream-protocol';
 import type { CorrectionData } from '@/components/assistant/CorrectionDiff';
 
-export type AssistantMode =
-  | 'teacher'
-  | 'corrector'
-  | 'quiz_hint'
-  | 'roadmap_guide'
-  | 'problem_solver';
-
-export type ContextType = 'source' | 'quiz' | 'roadmap' | 'problem';
+export type AssistantMode = 'teacher' | 'corrector' | 'quiz_hint' | 'roadmap_guide' | 'problem_solver';
+export type ContextType = 'source' | 'workspace' | 'quiz' | 'roadmap' | 'problem';
+export type TeachingStyle = 'direct' | 'socratic';
 
 export interface ChatMessage {
+  id?: string;
   role: 'user' | 'assistant';
   content: string;
   timestamp: number;
+  citations?: StreamCitation[];
+  /** True while tokens are still arriving. */
+  streaming?: boolean;
+  /** Set when the learner pressed Stop. */
+  stopped?: boolean;
   correction?: CorrectionData;
+}
+
+export interface FocusTopicInput {
+  label: string;
+  description?: string;
 }
 
 export interface UseAssistantOptions {
   contextType: ContextType;
-  contextId: string;
-  initialMode?: AssistantMode;
+  contextId?: string;
+  mode: AssistantMode;
+  style?: TeachingStyle;
+}
+
+export interface SendOptions {
+  focusTopic?: FocusTopicInput | null;
 }
 
 export interface UseAssistantReturn {
   messages: ChatMessage[];
-  mode: AssistantMode;
+  /** A request is in flight (waiting or streaming). */
   isLoading: boolean;
+  /** In flight and no answer text has arrived yet. */
+  isWaiting: boolean;
   error: string | null;
+  errorCode: string | null;
   sessionId: string | null;
-  lastResponse: string | null;
-  setMode: (mode: AssistantMode) => void;
-  sendMessage: (userMessage: string) => Promise<void>;
+  sendMessage: (text: string, options?: SendOptions) => Promise<void>;
+  stop: () => void;
   clearMessages: () => void;
 }
 
-export function useAssistant({
-  contextType,
-  contextId,
-  initialMode = 'teacher',
-}: UseAssistantOptions): UseAssistantReturn {
+export function useAssistant({ contextType, contextId, mode, style }: UseAssistantOptions): UseAssistantReturn {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [mode, setMode] = useState<AssistantMode>(initialMode);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
   const [sessionId, setSessionId] = useState<string | null>(null);
-  const [lastResponse, setLastResponse] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const loadingRef = useRef(false);
+  const sessionRef = useRef<string | null>(null);
+
+  // A different context or mode is a different conversation.
+  useEffect(() => {
+    abortRef.current?.abort();
+    sessionRef.current = null;
+    setSessionId(null);
+    setMessages([]);
+    setError(null);
+    setErrorCode(null);
+  }, [contextType, contextId, mode]);
+
+  useEffect(() => () => abortRef.current?.abort(), []);
+
+  const updateLast = (patch: (m: ChatMessage) => ChatMessage) =>
+    setMessages(prev => {
+      const i = prev.length - 1;
+      if (i < 0 || prev[i].role !== 'assistant') return prev;
+      const next = prev.slice();
+      next[i] = patch(prev[i]);
+      return next;
+    });
 
   const sendMessage = useCallback(
-    async (userMessage: string) => {
-      if (!userMessage.trim() || !contextId || isLoading) return;
+    async (text: string, options: SendOptions = {}) => {
+      const message = text.trim();
+      if (!message || !contextId || loadingRef.current) return;
 
-      // Cancel any in-flight request
-      abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
-
-      const userMsg: ChatMessage = {
-        role: 'user',
-        content: userMessage,
-        timestamp: Date.now(),
-      };
-      setMessages(prev => [...prev, userMsg]);
-      setError(null);
+      loadingRef.current = true;
       setIsLoading(true);
+      setError(null);
+      setErrorCode(null);
+      setMessages(prev => [...prev, { role: 'user', content: message, timestamp: Date.now() }]);
 
-      try {
-        // ── Corrector mode — structured non-streaming endpoint ──────────────
-        if (mode === 'corrector') {
-          const res = await fetch('/api/ai/assistant/correct', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ originalText: userMessage, contextType, contextId }),
-            signal: controller.signal,
-          });
-
-          if (!res.ok) {
-            const data = await res.json();
-            throw new Error(data.error || 'Correction failed');
-          }
-
-          const correction: CorrectionData & { sessionId?: string } = await res.json();
-          if (correction.sessionId) setSessionId(correction.sessionId);
-
-          const assistantMsg: ChatMessage = {
-            role: 'assistant',
-            content: correction.feedback || 'Here are the corrections.',
-            timestamp: Date.now(),
-            correction,
-          };
-          setMessages(prev => [...prev, assistantMsg]);
-          setLastResponse(correction.feedback);
-          return;
-        }
-
-        // ── All other modes — streaming /chat endpoint ───────────────────────
-        const response = await fetch('/api/ai/assistant/chat', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message: userMessage, contextType, contextId, mode }),
-          signal: controller.signal,
-        });
-
-        if (!response.ok) {
-          const data = await response.json();
-          throw new Error(data.error || 'Failed to get response');
-        }
-
-        if (!response.body) throw new Error('No response body');
-
-        // Stream tokens
-        const reader = response.body.getReader();
-        const decoder = new TextDecoder();
-        let assistantContent = '';
-        const messageTimestamp = Date.now();
-
+      let started = false;
+      const ensureAssistant = (citations?: StreamCitation[]) => {
+        if (started) return;
+        started = true;
         setMessages(prev => [
           ...prev,
-          { role: 'assistant', content: '', timestamp: messageTimestamp },
+          { role: 'assistant', content: '', timestamp: Date.now(), citations, streaming: true },
         ]);
+      };
 
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
+      try {
+        const res = await fetch('/api/ai/assistant/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            message,
+            contextType,
+            contextId,
+            mode,
+            style,
+            focusTopic: options.focusTopic
+              ? { label: options.focusTopic.label.slice(0, 200), description: options.focusTopic.description?.slice(0, 480) }
+              : null,
+            sessionId: sessionRef.current ?? undefined,
+          }),
+        });
 
-          const chunk = decoder.decode(value, { stream: true });
-          assistantContent += chunk;
-
-          setMessages(prev => {
-            const updated = [...prev];
-            const last = updated[updated.length - 1];
-            if (last?.role === 'assistant') {
-              updated[updated.length - 1] = { ...last, content: assistantContent };
-            }
-            return updated;
-          });
+        if (!res.ok || !res.body) {
+          const data = await res.json().catch(() => ({}));
+          setErrorCode(data.code ?? null);
+          throw new Error(data.error || 'The tutor could not answer. Please try again.');
         }
 
-        setLastResponse(assistantContent);
-      } catch (err) {
-        if ((err as Error).name === 'AbortError') return; // user navigated away
-        setError(err instanceof Error ? err.message : 'Unknown error');
-        // Remove the empty placeholder if stream failed
-        setMessages(prev => {
-          const last = prev[prev.length - 1];
-          if (last?.role === 'assistant' && !last.content) return prev.slice(0, -1);
-          return prev;
+        let citations: StreamCitation[] = [];
+        const result = await readChatStream(res.body, {
+          onMeta: meta => {
+            citations = meta.citations ?? [];
+            sessionRef.current = meta.sessionId;
+            setSessionId(meta.sessionId);
+          },
+          onToken: (_chunk, full) => {
+            ensureAssistant(citations);
+            updateLast(m => ({ ...m, content: full }));
+          },
         });
+
+        if (started) {
+          updateLast(m => ({ ...m, id: result.messageId, streaming: false }));
+        }
+        if (result.error) {
+          setErrorCode(result.error.code ?? null);
+          throw new Error(result.error.message);
+        }
+      } catch (err) {
+        if (controller.signal.aborted) {
+          if (started) updateLast(m => ({ ...m, streaming: false, stopped: true }));
+        } else {
+          if (started) updateLast(m => ({ ...m, streaming: false }));
+          setError(err instanceof Error ? err.message : 'Something went wrong');
+        }
       } finally {
+        if (abortRef.current === controller) abortRef.current = null;
+        loadingRef.current = false;
         setIsLoading(false);
-        abortRef.current = null;
       }
     },
-    [contextId, contextType, isLoading, mode]
+    [contextType, contextId, mode, style]
   );
 
-  const clearMessages = useCallback(() => {
-    setMessages([]);
-    setLastResponse(null);
-    setError(null);
+  const stop = useCallback(() => {
+    abortRef.current?.abort();
   }, []);
 
-  return {
-    messages,
-    mode,
-    isLoading,
-    error,
-    sessionId,
-    lastResponse,
-    setMode,
-    sendMessage,
-    clearMessages,
-  };
+  const clearMessages = useCallback(() => {
+    abortRef.current?.abort();
+    sessionRef.current = null;
+    setSessionId(null);
+    setMessages([]);
+    setError(null);
+    setErrorCode(null);
+  }, []);
+
+  const last = messages[messages.length - 1];
+  const isWaiting = isLoading && (!last || last.role === 'user');
+
+  return { messages, isLoading, isWaiting, error, errorCode, sessionId, sendMessage, stop, clearMessages };
 }
