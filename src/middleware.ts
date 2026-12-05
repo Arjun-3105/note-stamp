@@ -8,6 +8,7 @@ const isPublicRoute = createRouteMatcher([
   '/verify(.*)',
   '/api/credentials/(.*)', // public credential verification JSON
   '/api/webhooks/(.*)',    // Clerk + Stripe webhooks
+  '/api/cron/(.*)',        // Vercel Cron (checks CRON_SECRET itself)
 ]);
 
 export default clerkMiddleware(async (auth, req) => {
